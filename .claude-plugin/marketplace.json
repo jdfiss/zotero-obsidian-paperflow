@@ -1,0 +1,11 @@
+{
+  "name": "paperflow",
+  "owner": { "name": "jdfiss" },
+  "plugins": [
+    {
+      "name": "paperflow",
+      "source": "./",
+      "description": "Zotero to Obsidian paper notes with Claude Code (skill that drives the paperflow CLI)."
+    }
+  ]
+}

@@ -1,0 +1,68 @@
+# paperflow configuration. Copy to ./paperflow.toml or ~/.paperflow/paperflow.toml
+# (or run `paperflow init`), edit, then run `paperflow doctor`.
+
+[paths]
+# Folder inside your Obsidian vault where paper notes go.
+# If you use DeepPaperNote, its obsidian_vault + papers_dir must point at the same folder.
+notes_dir = "~/Obsidian/Papers"
+# paperflow's own state: seen papers, synced items, downloaded arXiv PDFs.
+state_dir = "~/.paperflow"
+# Optional: lets `paperflow run` start Zotero when it is closed.
+# Windows: "C:/Program Files/Zotero/zotero.exe"   macOS: "/Applications/Zotero.app/Contents/MacOS/zotero"
+zotero_exe = ""
+
+[zotero]
+api = "http://127.0.0.1:23119/api/users/0"
+# Status tags. Give them colours in Zotero (tag selector > right-click > Assign Colour) and the
+# number keys 1-4 toggle them on the selected item.
+tag_to_read = "to-read"
+tag_read = "read"            # tagging an item with this triggers note writing
+tag_auto = "auto"            # added by `discover`
+keep_tags = ["reading", "read", "important"]   # auto items with these count as "my library" for ranking
+
+[notes]
+engine = "deeppapernote"     # "deeppapernote" (deep note, slower) or "quick" (one claude -p call)
+language = "en"              # language of the sections paperflow writes: "en" or "zh-TW"
+reader_profile = "a graduate student in machine learning"
+research_interests = "LLM agents, reinforcement learning for LLMs (PPO/DPO/GRPO), reasoning"
+# DeepPaperNote writes Simplified Chinese when its output_language is zh-CN; convert to Taiwan Traditional.
+convert_zh_cn_to_zh_tw = false
+
+[translate]
+enabled = false              # needs pdf2zh-next installed separately (AGPL-3.0, run as an external tool)
+engine = "bing"              # free, no key. Others (openai, deepl, ...) need their own keys/config
+lang_in = "en"
+lang_out = "zh-TW"
+pdf2zh = ""                  # path to pdf2zh_next; empty = look on PATH and ~/.local/bin
+
+[discover]
+days = 2                     # look back this many days
+max_per_topic = 2
+hf_min_upvotes = 10
+similarity_min_corpus = 5    # rank by similarity to your library once it has this many papers
+embed_model = "BAAI/bge-small-en-v1.5"
+
+# One block per Zotero collection (the collection must already exist).
+[[discover.topics]]
+collection = "Agents"
+use_hf = true
+keywords = ["agent", "agents", "agentic", "tool use", "multi-agent", "planning"]
+arxiv_query = ""
+
+[[discover.topics]]
+collection = "RL for LLMs"
+use_hf = true
+keywords = ["GRPO", "PPO", "DPO", "RLHF", "RLVR", "reinforcement learning", "policy optimization", "reward model"]
+arxiv_query = 'abs:GRPO OR abs:"group relative policy optimization"'
+
+[[discover.topics]]
+collection = "Recommender Systems"
+use_hf = true
+keywords = ["recommendation", "recommender", "sequential recommendation", "collaborative filtering"]
+arxiv_query = 'cat:cs.IR AND abs:"sequential recommendation"'
+
+[telegram]
+enabled = false
+# Names of the environment variables that hold the bot token and chat id (values are never stored).
+token_env = "PAPERFLOW_TG_TOKEN"
+chat_id_env = "PAPERFLOW_TG_CHAT_ID"

@@ -1,0 +1,35 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "paperflow"
+version = "0.1.0"
+description = "Zotero + Claude Code + Obsidian paper-reading pipeline: daily arXiv / Hugging Face paper discovery into Zotero, tag a paper 'read' and get a deep Obsidian note with your highlights, plus an optional translated PDF."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+authors = [{ name = "jdfiss" }]
+keywords = ["zotero", "obsidian", "claude-code", "arxiv", "huggingface-daily-papers", "paper-reading",
+            "literature-review", "research-workflow", "deeppapernote", "pdf-translation", "agent-skill"]
+classifiers = ["Programming Language :: Python :: 3", "Operating System :: OS Independent",
+               "Topic :: Scientific/Engineering", "Intended Audience :: Science/Research"]
+dependencies = []
+
+[project.optional-dependencies]
+rank = ["numpy", "fastembed"]
+zh = ["opencc-python-reimplemented"]
+all = ["numpy", "fastembed", "opencc-python-reimplemented"]
+dev = ["pytest"]
+
+[project.scripts]
+paperflow = "paperflow.cli:main"
+
+[project.urls]
+Homepage = "https://github.com/jdfiss/zotero-obsidian-paperflow"
+
+[tool.setuptools]
+packages = ["paperflow"]
+
+[tool.setuptools.package-data]
+paperflow = ["config.example.toml"]

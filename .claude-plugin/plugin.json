@@ -1,0 +1,9 @@
+{
+  "name": "paperflow",
+  "description": "Zotero to Obsidian paper notes with Claude Code: daily arXiv/Hugging Face discovery, deep notes with your highlights, optional PDF translation.",
+  "version": "0.1.0",
+  "author": { "name": "jdfiss" },
+  "repository": "https://github.com/jdfiss/zotero-obsidian-paperflow",
+  "license": "MIT",
+  "keywords": ["zotero", "obsidian", "arxiv", "paper-reading", "research"]
+}

@@ -1,0 +1,16 @@
+# paperflow
+
+> Zotero + Claude Code + Obsidian paper-reading pipeline. Daily paper discovery from arXiv and Hugging Face Daily Papers into Zotero; tag a paper "read" and Claude Code (headless `claude -p`, optionally the DeepPaperNote skill) writes a deep Obsidian note with the user's Zotero highlights and a relevance section; optional full-PDF translation with pdf2zh-next; optional Telegram summary. No LLM API key beyond the Claude Code login. MIT.
+
+## Docs
+- [README](README.md): features, install, commands
+- [AGENTS.md](AGENTS.md): step-by-step install and run guide for coding agents, exit codes, side effects
+- [README.zh-TW.md](README.zh-TW.md): Traditional Chinese guide and zh-TW settings
+- [Example config](paperflow/config.example.toml)
+- [Claude Code skill](skills/paperflow/SKILL.md)
+
+## CLI
+- `paperflow doctor`: check Zotero local API, claude, zotero-cli, DeepPaperNote, pdf2zh-next
+- `paperflow discover [--dry-run]`: add new papers to Zotero
+- `paperflow sync [--dry-run] [--redo KEY]`: write notes for papers tagged read
+- `paperflow run`: start Zotero, discover once a day, sync, notify
