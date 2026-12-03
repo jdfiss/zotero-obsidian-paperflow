@@ -29,12 +29,16 @@ in my notes".
 | Write notes | `paperflow sync` | runs `claude -p` (uses the user's Claude Code quota, ~10-20 min per paper with DeepPaperNote), writes into `notes_dir`, downloads arXiv PDFs |
 | Everything | `paperflow run` | the above, once-a-day discovery, optional Telegram |
 
-Trigger for `sync`: a Zotero item tagged `zotero.tag_read`. To test end to end, tag one paper,
-then run `paperflow sync`.
+Trigger for `sync`: a Zotero item in the collection `zotero.read_collection` (default "To read"; the user
+saves into it with the Zotero Connector or drags items in) or tagged `zotero.tag_read`. To test end to end, put
+one paper there, then run `paperflow sync`. For daily use the user keeps `paperflow inbox` open.
+
+Other commands: `paperflow teach ITEMKEY` (teaching note, costs about as much as a deep note: ask first),
+`paperflow usage` (Claude usage per step), `paperflow patch-pdf2zh` (Bing long-paragraph fix).
 
 ## Exit codes and failure modes
 
-- `0` ok. `2` Claude Code is logged out: tell the user to run `claude auth login`.
+- `0` ok. `2` Claude Code is logged out (run `claude auth login`) or the usage limit is reached (wait; the message says which).
 - DeepPaperNote failure falls back to a quick note (`how: quick` in `state_dir/synced.json`).
 - Translation failure never blocks the note.
 

@@ -16,6 +16,12 @@ Runs on your Claude Code login: no extra LLM API key, no server, no cron.
 
 [繁體中文說明 → README.zh-TW.md](README.zh-TW.md) · For AI agents: [AGENTS.md](AGENTS.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md)
 
+![First pages, side by side: original left, translation right, about 3 minutes after saving the paper](docs/images/bilingual.png)
+
+| The inbox window and its popups | The deep note as a PDF on your phone |
+|---|---|
+| ![paperflow inbox: drop PDFs, watch Zotero, popups for start reading and done](docs/images/inbox.png) | ![Deep note rendered to PDF with typeset math](docs/images/note-pdf.png) |
+
 ## A real run
 
 One 20-page arXiv paper (EGBO, RL for RAG), saved into "To read" at 14:45:30 on a laptop:

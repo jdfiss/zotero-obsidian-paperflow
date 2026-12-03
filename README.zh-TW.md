@@ -9,6 +9,12 @@ Hugging Face Daily Papers 挑新論文放進 Zotero，每篇附一句話介紹�
 
 [English README](README.md) · [更新紀錄](CHANGELOG.md)
 
+![存進 Zotero 約 3 分鐘後：左原文、右中文的前幾頁](docs/images/bilingual.png)
+
+| 投遞視窗與通知 | 手機上的深度筆記 PDF |
+|---|---|
+| ![paperflow inbox](docs/images/inbox.png) | ![深度筆記 PDF，公式已排版](docs/images/note-pdf.png) |
+
 ## 實測一篇
 
 20 頁的 arXiv 論文（EGBO），14:45:30 存進「To read」：
