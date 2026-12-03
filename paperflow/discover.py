@@ -200,9 +200,10 @@ def run(cfg: Config, dry_run: bool = False, days: int | None = None) -> dict:
     ranker = LibraryRanker(cfg)
     print(f"[discover] {ranker.status}")
     picks: list[tuple[dict, str]] = []
-    for i, t in enumerate(cfg.topics, 1):
-        picks += [(p, t.collection) for p in pick(cfg, t, hf, seen, picks, ranker)]
-        print(f"[discover] topic {i}/{len(cfg.topics)} {t.collection}")
+    topics = [t for t in cfg.topics if t.enabled]
+    for i, t in enumerate(topics, 1):
+        picks += [(p, t.target) for p in pick(cfg, t, hf, seen, picks, ranker)]
+        print(f"[discover] topic {i}/{len(topics)} {t.collection}")
     for p, c in picks:
         sim = f"sim {p['sim']:.2f}  " if p.get("sim") is not None else ""
         print(f"  [{c}] {p['src']} {p['score']:>3} votes  {sim}{p['id']}  {p['title'][:90]}")
@@ -228,4 +229,28 @@ def run(cfg: Config, dry_run: bool = False, days: int | None = None) -> dict:
     (cfg.state_dir / "last_discover.json").write_text(json.dumps(report, ensure_ascii=False, indent=1),
                                                        encoding="utf-8")
     print(f"[discover] added {sum('error' not in r for r in report['papers'])} paper(s) to Zotero")
+    if cfg.daily_digest:
+        write_digest(cfg, report)
     return report
+
+
+def write_digest(cfg: Config, report: dict):
+    """A daily list in Obsidian: notes_dir/<Daily papers>/YYYY-MM-DD.md (appends if run again that day)."""
+    ok = [r for r in report["papers"] if "error" not in r]
+    if not ok:
+        return None
+    zh = cfg.note_language == "zh-TW"
+    folder = cfg.notes_dir / ("每日新論文" if zh else "_daily-papers")
+    folder.mkdir(parents=True, exist_ok=True)
+    f = folder / f"{datetime.date.today().isoformat()}.md"
+    rows = [f"| {r['collection']} | [{r['title'].replace('|', '/')}](https://arxiv.org/abs/{r['id']}) "
+            f"| {(r.get('one_liner') or '').replace('|', '/')} | {r['src']} {r['score']} |" for r in ok]
+    if not f.exists():
+        head = (f"# {datetime.date.today().isoformat()} " + ("新論文" if zh else "new papers") + "\n\n> "
+                + (f"已加進 Zotero。想讀就把它拖進「{cfg.read_collection}」。" if zh else
+                   f"Added to Zotero. To read one, drag it into '{cfg.read_collection}'.") + "\n\n"
+                + ("| 主題 | 論文 | 一句話 | 來源 |" if zh else "| Topic | Paper | One-liner | Source |") + "\n|---|---|---|---|\n")
+        f.write_text(head, encoding="utf-8")
+    with open(f, "a", encoding="utf-8") as fh:
+        fh.write("\n".join(rows) + "\n")
+    return f

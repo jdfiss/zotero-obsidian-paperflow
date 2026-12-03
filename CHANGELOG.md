@@ -1,5 +1,20 @@
 # Changelog
 
+## 0.3.0 (2026-12-03)
+
+Simpler to start: three commands, and only Zotero + Claude Code are required.
+
+- **`paperflow setup`**: six short questions. Starts Zotero, finds your Obsidian vault, creates the "To read" collection (asks first), offers to install the translator, points DeepPaperNote at your notes folder, writes `~/.paperflow/paperflow.toml`, runs doctor.
+- **`notes.engine = "auto"`** (new default): DeepPaperNote when it is set up, otherwise the quick note. No more failing on a missing plugin.
+- **Install from git in one line**: `pip install "paperflow[all] @ git+https://github.com/jdfiss/zotero-obsidian-paperflow"`.
+- **README**: Quick start first; translation, deep notes, Zotero writes, daily papers and Telegram moved to *Optional extras*; `setup` and `inbox` are the only commands you need.
+- **doctor**: optional pieces shown as `--` instead of failures; a missing "To read" collection now counts as a problem.
+- **Papers are filed after reading**: when a note is done and the item is in no other collection, it goes into the topic whose keywords match best.
+- **Daily list in Obsidian**: `discover` writes `notes_dir/_daily-papers/YYYY-MM-DD.md` (`每日新論文/` for zh-TW) with the one-sentence pitches.
+- Topics: `enabled = false` to pause one; `path = "Parent/Child"` for nested collections (created if missing).
+- Zotero is found and started from its usual install location without `paths.zotero_exe`.
+- Optional: `telegram.credentials_file` (a JSON file outside the repo) and `[progress] module_dir` (report progress to an external task monitor).
+
 ## 0.2.0 (2026-12-03)
 
 - **Start reading in ~3 minutes**: the first `translate.preview_pages` pages are translated first and opened side by side; the rest follows from cache.

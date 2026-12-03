@@ -5,7 +5,7 @@
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skill%20%2B%20CLI-orange)
 
-**Save a paper into Zotero's "To read" folder (one click in the browser). Three minutes later its first pages
+**Three commands to set up. Then save a paper into Zotero's "To read" folder (one click in the browser). Three minutes later its first pages
 open side by side with a translation. A few minutes after that the full bilingual PDF is attached in Zotero, and
 a deep Obsidian note with your highlights, why it matters to *your* research and links to related papers you
 already have lands in your vault and on your phone as a PDF.** Want it explained step by step? One button writes
@@ -21,6 +21,24 @@ Runs on your Claude Code login: no extra LLM API key, no server, no cron.
 | The inbox window and its popups | The deep note as a PDF on your phone |
 |---|---|
 | ![paperflow inbox: drop PDFs, watch Zotero, popups for start reading and done](docs/images/inbox.png) | ![Deep note rendered to PDF with typeset math](docs/images/note-pdf.png) |
+
+## Quick start (3 steps, about 5 minutes)
+
+You need [Zotero 7+](https://www.zotero.org/) and [Claude Code](https://docs.claude.com/en/docs/claude-code)
+(logged in: `claude` works in a terminal). Python 3.11+.
+
+```bash
+pip install "paperflow[all] @ git+https://github.com/jdfiss/zotero-obsidian-paperflow"   # 1. install
+paperflow setup                                                                          # 2. a few questions
+paperflow inbox                                                                          # 3. keep this window open
+```
+
+`setup` starts Zotero, suggests a notes folder inside your Obsidian vault, creates the **To read** collection (it
+asks first), offers to install the translator, and checks everything at the end. Then: open an arXiv abstract page,
+click the Zotero Connector, pick **To read**. That's it.
+
+With only Zotero + Claude Code you get a quick note (~2 min). Each extra below is optional; `paperflow setup`
+offers them, and you can run it again any time.
 
 ## A real run
 
@@ -79,55 +97,16 @@ flowchart LR
 | **Usage report** | Every Claude call is logged; `paperflow usage` shows minutes, tokens and API-price estimate per step | `claude -p --output-format json` |
 | **Safe retries** | Out of Claude quota or logged out → it stops, says which, waits 30 min, and does not spam Telegram with the same error | |
 
-## Requirements
-
-- Python 3.11+
-- [Zotero 7+](https://www.zotero.org/) with the local API on: *Settings → Advanced → Allow other applications on this computer to communicate with Zotero*
-- [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI, logged in (`claude` works in a terminal)
-- [zotero-mcp](https://github.com/54yyyu/zotero-mcp) for `zotero-cli`: `uv tool install zotero-mcp-server`, then `zotero-mcp setup` and allow local writes (used to add discovered papers, attach the bilingual PDF, move items out of "To read")
-- Recommended: [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) Claude Code plugin, [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next), Chrome or Edge (notes as PDF)
-
-## Install (10 minutes)
-
-```bash
-git clone https://github.com/jdfiss/zotero-obsidian-paperflow
-cd zotero-obsidian-paperflow
-pip install -e ".[all]"     # or pick: [rank] similarity ranking, [zh] Simplified→Traditional Chinese,
-                            #          [pdf] notes as PDF, [inbox] drag-and-drop window
-paperflow init              # writes ./paperflow.toml
-```
-
-1. **Edit `paperflow.toml`**: `paths.notes_dir` (a folder in your Obsidian vault), `notes.research_interests`,
-   `notes.language`, and one `[[discover.topics]]` block per Zotero collection you want papers in.
-2. **In Zotero**, create a collection named **`To read`** (My Library → right-click → New Collection). Create the
-   topic collections too.
-3. **DeepPaperNote** (recommended): install the plugin, then make `~/.deeppapernote/config.json` write into
-   `notes_dir`:
-   ```json
-   { "output_language": "en", "save_mode": "obsidian", "obsidian_vault": "/path/to/vault", "papers_dir": "Papers" }
-   ```
-4. **Translation** (optional): `uv tool install --python 3.12 pdf2zh-next`, set `translate.enabled = true` and
-   `lang_out`. The Bing fix is applied automatically (`paperflow patch-pdf2zh` to do it by hand).
-5. **Telegram** (optional): create a bot with @BotFather, set `telegram.enabled = true` and the environment
-   variables `PAPERFLOW_TG_TOKEN` / `PAPERFLOW_TG_CHAT_ID`. Values are never written to disk or printed.
-6. `paperflow doctor` checks all of it and prints the fix for anything missing.
-
 ## Daily use
 
-Start the window once a day (or put it in your startup folder):
+Keep `paperflow inbox` open (Windows: `pythonw -m paperflow inbox`, no console window; put it in your startup
+folder). To read a paper, do any one of:
 
-```bash
-paperflow inbox          # Windows: pythonw -m paperflow inbox  (no console window)
-```
+- **Browser**: on the arXiv *abstract* page (`/abs/...`, not `/pdf/`), click the Zotero Connector and pick **To read**.
+- **Desktop**: drag PDFs onto the window, or drop them into `~/Desktop/paperflow-inbox/read-now/`.
+- **Zotero**: drag any item into **To read**.
 
-It runs discovery once a day, then keeps watching. To read a paper, do any one of:
-
-- **Browser**: on the arXiv *abstract* page (`/abs/...`, not `/pdf/`), click the Zotero Connector and pick **To read** in its popup.
-- **Desktop**: drag PDFs onto the window with *Read now* selected, or drop them into `~/Desktop/paperflow-inbox/read-now/`.
-- **Zotero**: drag an item (e.g. one that `discover` added) into **To read**.
-
-Then just wait for the popups. To keep a paper without processing it: *Just save* in the window, or save it to
-any other collection with the Connector.
+Then wait for the popups. When the note is done the item leaves *To read* and is filed under the topic it matches.
 
 | Popup | Buttons |
 |---|---|
@@ -135,21 +114,34 @@ any other collection with the Connector.
 | ✅ Done | Open note · Write teaching note · Open bilingual · Zotero |
 | ⚠ Stopped (quota / login) | retries by itself after 30 min, or press *Check now* |
 
+## Optional extras
+
+| Extra | What you get | How |
+|---|---|---|
+| **Deep notes** | method, formulas, figures, critique (~10 min) instead of a quick note | install the [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) Claude Code plugin, then run `paperflow setup` again (it points DeepPaperNote at your notes folder) |
+| **Translation** | first pages in ~3 min, full side-by-side PDF in Zotero | `setup` installs [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) with `uv`; the Bing long-paragraph fix is applied automatically |
+| **Zotero writes** | the bilingual PDF attached to the item, papers filed away after reading, daily papers | [zotero-mcp](https://github.com/54yyyu/zotero-mcp): `uv tool install zotero-mcp-server`, `zotero-mcp setup`, allow local writes |
+| **Daily papers** | new papers per topic each morning, one-sentence pitch, a daily list in Obsidian | answer the topics question in `setup` (needs Zotero writes) |
+| **Phone** | notes as PDF in Telegram | bot from @BotFather; set `PAPERFLOW_TG_TOKEN` and `PAPERFLOW_TG_CHAT_ID` |
+
 ## Commands
+
+You only need `setup` and `inbox`. The rest is for scripting and fixing things:
 
 ```bash
 paperflow doctor                 # check everything, print fixes
-paperflow inbox                  # the window (above)
-paperflow run                    # one-shot: start Zotero, discover once a day, sync, Telegram summary
+paperflow run                    # one-shot instead of the window: discover once a day, sync, Telegram summary
 paperflow discover [--dry-run]   # add today's papers to Zotero
-paperflow sync [--dry-run]       # process everything in "To read" (or tagged `read`)
+paperflow sync [--dry-run]       # process everything in "To read"
 paperflow sync --redo ITEMKEY    # rewrite one note
 paperflow teach ITEMKEY          # add a teaching note to a paper that already has a note
 paperflow usage                  # Claude minutes / tokens / API-price estimate per step
 paperflow patch-pdf2zh           # apply the Bing long-paragraph fix by hand
+paperflow init                   # the full commented config, for hand editing
 ```
 
-`ITEMKEY` is the 8-character key in the item's `zotero://select/library/items/XXXXXXXX` link.
+`ITEMKEY` is the 8-character key in the item's `zotero://select/library/items/XXXXXXXX` link. Tagging an item
+`read` also starts the flow, for people who prefer tags over the collection.
 
 ## Configuration reference
 
@@ -160,7 +152,7 @@ commented). The ones people change most:
 |---|---|---|
 | `zotero.read_collection` | `"To read"` | saving into this collection starts the flow |
 | `zotero.move_out_after_notes` | `true` | move the item out and tag it `read` when done |
-| `notes.engine` | `"deeppapernote"` | or `"quick"` (one call, shorter note, cheaper) |
+| `notes.engine` | `"auto"` | DeepPaperNote when installed, else `"quick"`; or force either |
 | `notes.language` | `"en"` | `"en"` or `"zh-TW"` for the sections paperflow writes |
 | `notes.teaching` | `"ask"` | `"ask"` (button), `"always"`, `"off"` |
 | `notes.related_topics` | `true` | the Related topics section |

@@ -42,6 +42,13 @@ def _creds(cfg: Config):
     if not cfg.telegram_enabled:
         return None, None
     token, chat = os.environ.get(cfg.telegram_token_env), os.environ.get(cfg.telegram_chat_env)
+    if (not token or not chat) and cfg.telegram_credentials_file and cfg.telegram_credentials_file.exists():
+        try:  # a JSON file kept outside the repo: {"telegram_bot_token": ..., "telegram_chat_id": ...}
+            j = json.loads(cfg.telegram_credentials_file.read_text(encoding="utf-8"))
+            token = j.get("telegram_bot_token") or j.get("token")
+            chat = str(j.get("telegram_chat_id") or j.get("chat_id") or "")
+        except (OSError, ValueError):
+            pass
     if not token or not chat:
         print(f"[telegram] set {cfg.telegram_token_env} and {cfg.telegram_chat_env} to enable")
         return None, None

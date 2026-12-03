@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import pathlib
 import re
 import subprocess
 import sys
@@ -28,13 +29,31 @@ def is_running(cfg: Config) -> bool:
         return False
 
 
+def find_zotero_exe(explicit=None):
+    """paths.zotero_exe, else the usual install locations."""
+    import os
+    import shutil
+    if explicit and pathlib.Path(explicit).exists():
+        return pathlib.Path(explicit)
+    cands = [pathlib.Path(os.environ.get(v, "")) / "Zotero" / "zotero.exe"
+             for v in ("ProgramFiles", "ProgramFiles(x86)", "LOCALAPPDATA") if os.environ.get(v)]
+    cands += [pathlib.Path("/Applications/Zotero.app/Contents/MacOS/zotero"), pathlib.Path.home() / "Zotero" / "zotero"]
+    hit = next((c for c in cands if c.exists()), None)
+    return hit or (pathlib.Path(shutil.which("zotero")) if shutil.which("zotero") else None)
+
+
+def launch(exe) -> None:
+    flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0  # DETACHED | NEW_PROCESS_GROUP
+    subprocess.Popen([str(exe)], creationflags=flags, start_new_session=sys.platform != "win32")
+
+
 def ensure_running(cfg: Config, wait_s: int = 90) -> None:
     """Start Zotero (detached, so it outlives this process) if it is not running, then wait for the API."""
     if is_running(cfg):
         return
-    if cfg.zotero_exe and cfg.zotero_exe.exists():
-        flags = 0x00000008 | 0x00000200 if sys.platform == "win32" else 0  # DETACHED | NEW_PROCESS_GROUP
-        subprocess.Popen([str(cfg.zotero_exe)], creationflags=flags, start_new_session=sys.platform != "win32")
+    exe = find_zotero_exe(cfg.zotero_exe)
+    if exe:
+        launch(exe)
     for _ in range(wait_s // 3):
         if is_running(cfg):
             return
@@ -93,14 +112,37 @@ def zcli(*args: str) -> str:
     return r.stdout
 
 
+def guess_topic(cfg: Config, d: dict):
+    """The enabled topic whose keywords best match the title + abstract (None if nothing matches)."""
+    text = (d.get("title", "") + " " + d.get("abstractNote", "")).lower()
+    best, score = None, 0
+    for t in cfg.topics:
+        s = sum(text.count(k.lower()) * (3 if k.lower() in d.get("title", "").lower() else 1) for k in t.keywords)
+        if t.enabled and s > score:
+            best, score = t, s
+    return best
+
+
 def file_away(cfg: Config, item: dict, cmap: dict) -> None:
-    """After the note is written: take the item out of `read_collection` and tag it `tag_read`."""
+    """After the note is written: take the item out of `read_collection`, file it under the best-matching topic
+    collection if it is in no other collection, and tag it `tag_read`."""
     if not cfg.move_out_after_notes:
         return
     try:
         key = read_collection_key(cfg, cmap)
-        if key and key in item["data"].get("collections", []):
-            zcli("collections", "manage", "--item-keys", item["key"], "--remove-from", key)
+        cols = item["data"].get("collections", [])
+        args = ["collections", "manage", "--item-keys", item["key"]]
+        if not [c for c in cols if c != key]:
+            t = guess_topic(cfg, item["data"])
+            name = t.target.split("/")[-1] if t else None
+            tkey = next((k for k, n in cmap.items() if n == name), None) if name else None
+            if tkey:
+                args += ["--add-to", tkey]
+                print(f"[zotero] filed under '{name}'")
+        if key and key in cols:
+            args += ["--remove-from", key]
+        if len(args) > 4:
+            zcli(*args)
         zcli("batch", "--item-keys", item["key"], "--add-tags", cfg.tag_read, "--remove-tags", cfg.tag_to_read)
         print(f"[zotero] moved out of '{cfg.read_collection}', tagged '{cfg.tag_read}'")
     except Exception as e:  # noqa: BLE001 - the note is written either way
@@ -182,10 +224,10 @@ def fetch_arxiv_pdf(cfg: Config, d: dict) -> str | None:
 def add_arxiv(cfg: Config, aid: str, collection: str) -> str | None:
     """Add an arXiv paper with `zotero-cli` (ships with the zotero-mcp package; needs local write access)."""
     tags = json.dumps([cfg.tag_to_read, cfg.tag_auto], ensure_ascii=False)
-    r = subprocess.run(["zotero-cli", "add", "url", f"https://arxiv.org/abs/{aid}", "-c", collection,
+    r = subprocess.run(["zotero-cli", "add", "url", f"https://arxiv.org/abs/{aid}", "-c", collection, "--create-collections",
                         "--tags", tags, "--if-exists", "skip", "--attach-mode", "linked_url"],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120,
-                       env={**__import__("os").environ, "ZOTERO_LOCAL": "true"})
+                       env={**__import__("os").environ, "ZOTERO_LOCAL": "true", "PYTHONIOENCODING": "utf-8"})
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip()[:300])
     m = re.search(r"Item key: `([^`]+)`", r.stdout)

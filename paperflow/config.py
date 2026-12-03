@@ -24,6 +24,12 @@ class Topic:
     keywords: list[str] = field(default_factory=list)
     use_hf: bool = True
     arxiv_query: str = ""
+    enabled: bool = True
+    path: str = ""  # optional nested collection path, e.g. "Research/Agents" (created if missing)
+
+    @property
+    def target(self) -> str:
+        return self.path or self.collection
 
 
 @dataclass
@@ -70,6 +76,9 @@ class Config:
     katex_dir: str = ""
     inbox_folder: pathlib.Path | None = None
     one_liners: bool = True
+    telegram_credentials_file: pathlib.Path | None = None
+    progress_module_dir: pathlib.Path | None = None
+    daily_digest: bool = True
     source: pathlib.Path | None = None
 
     @property
@@ -96,10 +105,7 @@ def find_config(explicit: str | None = None) -> pathlib.Path | None:
 def load(explicit: str | None = None) -> Config:
     src = find_config(explicit)
     if not src or not src.exists():
-        raise SystemExit(
-            "No paperflow.toml found. Copy config.example.toml to ./paperflow.toml or "
-            "~/.paperflow/paperflow.toml (or set PAPERFLOW_CONFIG), then edit it."
-        )
+        raise SystemExit("No paperflow.toml found. Run `paperflow setup` (asks a few questions and writes it).")
     raw = tomllib.loads(src.read_text(encoding="utf-8"))
     return from_dict(raw, src)
 
@@ -119,7 +125,7 @@ def from_dict(raw: dict, src: pathlib.Path | None = None) -> Config:
         tag_to_read=z.get("tag_to_read", "to-read"),
         tag_auto=z.get("tag_auto", "auto"),
         keep_tags=list(z.get("keep_tags", ["reading", "read", "important"])),
-        note_engine=notes.get("engine", "deeppapernote"),
+        note_engine=notes.get("engine", "auto"),
         note_language=notes.get("language", "en"),
         reader_profile=notes.get("reader_profile", "a graduate student"),
         research_interests=notes.get("research_interests", ""),
@@ -134,7 +140,7 @@ def from_dict(raw: dict, src: pathlib.Path | None = None) -> Config:
         hf_min_upvotes=int(disc.get("hf_min_upvotes", 10)),
         similarity_min_corpus=int(disc.get("similarity_min_corpus", 5)),
         embed_model=disc.get("embed_model", "BAAI/bge-small-en-v1.5"),
-        topics=[Topic(**t) for t in disc.get("topics", [])],
+        topics=[Topic(**{k: v for k, v in t.items() if k in Topic.__dataclass_fields__}) for t in disc.get("topics", [])],
         telegram_enabled=bool(tg.get("enabled", False)),
         telegram_token_env=tg.get("token_env", "PAPERFLOW_TG_TOKEN"),
         telegram_chat_env=tg.get("chat_id_env", "PAPERFLOW_TG_CHAT_ID"),
@@ -152,5 +158,21 @@ def from_dict(raw: dict, src: pathlib.Path | None = None) -> Config:
         katex_dir=notes.get("katex_dir", ""),
         inbox_folder=_path(inbox.get("folder", "~/Desktop/paperflow-inbox")),
         one_liners=bool(disc.get("one_liners", True)),
+        telegram_credentials_file=_path(tg.get("credentials_file")),
+        progress_module_dir=_path(raw.get("progress", {}).get("module_dir")),
+        daily_digest=bool(disc.get("daily_digest", True)),
         source=src,
     )
+
+
+def dpn_configured() -> bool:
+    return (pathlib.Path.home() / ".deeppapernote" / "config.json").exists()
+
+
+def use_dpn(cfg: Config) -> bool:
+    """engine "auto" (default): DeepPaperNote when it is set up, otherwise the quick note."""
+    return cfg.note_engine == "deeppapernote" or (cfg.note_engine == "auto" and dpn_configured())
+
+
+def default_config_path() -> pathlib.Path:
+    return pathlib.Path.home() / ".paperflow" / "paperflow.toml"

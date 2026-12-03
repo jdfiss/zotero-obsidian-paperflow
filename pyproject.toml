@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperflow"
-version = "0.2.0"
+version = "0.3.0"
 description = "Save a paper to Zotero, start reading a side-by-side translation in 3 minutes, get a deep Obsidian note, an optional step-by-step teaching note, and the PDFs on your phone. Zotero + Claude Code + Obsidian, with daily arXiv / Hugging Face discovery."
 readme = "README.md"
 requires-python = ">=3.11"

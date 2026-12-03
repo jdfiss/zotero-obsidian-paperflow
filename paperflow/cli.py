@@ -1,10 +1,13 @@
-"""paperflow command line.
+"""paperflow command line. Start with `paperflow setup`, then keep `paperflow inbox` open.
 
+  paperflow setup               a few questions; writes the config and sets up what it can
+  paperflow inbox               the always-on window (drag PDFs in, watches Zotero "To read")
   paperflow doctor              check every dependency and say what to fix
+
+Advanced:
   paperflow discover [--dry-run] [--days N]
   paperflow sync [--dry-run] [--redo ITEM_KEY]
   paperflow run                 start Zotero, discover once a day, write notes, send the Telegram summary
-  paperflow inbox               the always-on drop window (drag PDFs in, watches Zotero "To read")
   paperflow teach ITEM_KEY      add a teaching note to a paper that already has a note
   paperflow usage               how much Claude each step used (from the usage log)
   paperflow patch-pdf2zh        fix pdf2zh-next's Bing translator cutting long paragraphs (automatic too)
@@ -36,26 +39,33 @@ def doctor(cfg: config.Config) -> int:
                       "open Zotero 7+; Settings > Advanced > tick 'Allow other applications ... local API'")
     bad += not _check(bool(shutil.which("claude")), "Claude Code CLI on PATH",
                       "npm install -g @anthropic-ai/claude-code, then run `claude` once to log in")
-    bad += not _check(bool(shutil.which("zotero-cli")), "zotero-cli on PATH (needed by `discover`)",
-                      "uv tool install zotero-mcp-server  (then: zotero-mcp setup, enable local writes)")
-    if cfg.note_engine == "deeppapernote":
+    zcli = bool(shutil.which("zotero-cli"))
+    need_zcli = any(t.enabled for t in cfg.topics)
+    if zcli or need_zcli:
+        bad += not _check(zcli, "zotero-cli on PATH (daily papers, attaching translations, filing papers)",
+                          "uv tool install zotero-mcp-server  (then: zotero-mcp setup, enable local writes)")
+    else:
+        print("  --   zotero-cli not installed (optional: attaches translations in Zotero, files papers away)")
+    if not config.use_dpn(cfg):
+        print("  --   DeepPaperNote not set up: quick notes (optional: deep notes, see README)")
+    if config.use_dpn(cfg):
         dpn = pathlib.Path.home() / ".deeppapernote" / "config.json"
         ok = dpn.exists()
         _check(ok, "DeepPaperNote configured (~/.deeppapernote/config.json)",
-               "claude plugin install deeppapernote (see README); otherwise set notes.engine = \"quick\"")
+               "install the DeepPaperNote plugin (see README), or set notes.engine = \"quick\"")
         if ok:
             c = json.loads(dpn.read_text(encoding="utf-8"))
             target = pathlib.Path(c.get("obsidian_vault", "")) / c.get("papers_dir", "")
             same = target.resolve() == cfg.notes_dir.resolve()
             bad += not _check(same, f"DeepPaperNote writes into notes_dir ({target})",
-                              "make obsidian_vault + papers_dir in ~/.deeppapernote/config.json equal notes_dir")
+                              "run `paperflow setup` again (it fixes this), or edit ~/.deeppapernote/config.json")
         else:
             bad += 1
     try:
         has_read = bool(zotero.read_collection_key(cfg))
     except OSError:
         has_read = False
-    _check(has_read, f"Zotero collection '{cfg.read_collection}' exists (saving into it starts the flow)",
+    bad += not _check(has_read, f"Zotero collection '{cfg.read_collection}' exists (saving into it starts the flow)",
            f"in Zotero: My Library > right-click > New Collection... > '{cfg.read_collection}' (tagging '{cfg.tag_read}' also works)")
     if cfg.translate_enabled:
         ok = bool(find_pdf2zh(cfg))
@@ -148,11 +158,15 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("key")
     sub.add_parser("usage")
     sub.add_parser("patch-pdf2zh")
-    sub.add_parser("init", help="write a starter paperflow.toml in the current folder")
+    sub.add_parser("setup", help="answer a few questions; writes ~/.paperflow/paperflow.toml and sets things up")
+    sub.add_parser("init", help="write the full example paperflow.toml in the current folder (advanced)")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8", errors="replace", line_buffering=True)
 
+    if a.cmd == "setup":
+        from . import setup_wizard
+        return setup_wizard.run(a.config)
     if a.cmd == "init":
         dst = pathlib.Path.cwd() / "paperflow.toml"
         if dst.exists():

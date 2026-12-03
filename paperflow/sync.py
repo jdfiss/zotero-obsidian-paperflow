@@ -16,7 +16,7 @@ import os
 import pathlib
 
 from . import notes as N
-from . import notify, zotero
+from . import config, notify, progress, zotero
 from .config import Config
 from .translate import TranslationJob
 
@@ -90,11 +90,14 @@ def run(cfg: Config, dry_run: bool = False, redo: str | None = None) -> dict:
 
     save()
     read_key = zotero.read_collection_key(cfg, cmap)
+    prog = progress.start(cfg, "paperflow: notes", len(todo)) if todo else None
     for n, item in enumerate(todo, 1):
         d = item["data"]
         title = d.get("title", item["key"])
         topics = [cmap.get(k, k) for k in d.get("collections", []) if k != read_key]
         print(f"[sync] {n}/{len(todo)} {title[:70]}")
+        if n > 1:
+            prog.step(current=title[:60])
         teach_job = None
         try:
             pdf, ann = zotero.paper_material(cfg, item)
@@ -102,7 +105,7 @@ def run(cfg: Config, dry_run: bool = False, redo: str | None = None) -> dict:
             teach_job = N.TeachJob(cfg, item["key"], d, pdf)
             how, teach = cfg.note_engine, None
             try:
-                if cfg.note_engine != "deeppapernote":
+                if not config.use_dpn(cfg):
                     raise RuntimeError("quick engine selected")
                 note = N.run_dpn(cfg, d, pdf)
                 stem = note.name.removesuffix(".md").removesuffix(".zh-CN")
@@ -111,7 +114,7 @@ def run(cfg: Config, dry_run: bool = False, redo: str | None = None) -> dict:
             except N.LoginExpired:
                 raise
             except Exception as e:  # noqa: BLE001 - fall back to the quick note
-                if cfg.note_engine == "deeppapernote":
+                if config.use_dpn(cfg):
                     print(f"[sync] DeepPaperNote failed, writing a quick note instead: {e}")
                 how = "quick"
                 path = N.write_quick(cfg, item, topics, N.claude(N.quick_prompt(cfg, d, topics, pdf, ann), "Read",
@@ -141,6 +144,9 @@ def run(cfg: Config, dry_run: bool = False, redo: str | None = None) -> dict:
                                "teach": bool(teach), "teach_path": str(teach or ""), "key": item["key"]})
         save()
         print(f"[sync] wrote {path}")
+    if prog:
+        prog.step(current="done")
+        prog.finish()
     return report
 
 

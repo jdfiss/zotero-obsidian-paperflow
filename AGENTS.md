@@ -7,17 +7,19 @@ in my notes".
 
 ## Install (ask the user before each step that writes outside the repo)
 
-1. `pip install -e ".[all]"` (Python 3.11+).
-2. `paperflow init`, then edit `paperflow.toml`:
-   - `paths.notes_dir`: a folder inside the user's Obsidian vault. Ask for it; do not guess.
-   - `[[discover.topics]]`: one block per Zotero collection that already exists. Ask which topics.
-   - `notes.research_interests`, `notes.language` (`en` or `zh-TW`).
-3. Zotero 7+ must be open with the local API enabled (Settings → Advanced).
-4. `zotero-cli` (from `zotero-mcp-server`) with local writes allowed: needed only for `discover`.
-5. Optional: the DeepPaperNote plugin. Its `~/.deeppapernote/config.json` must point
-   `obsidian_vault`/`papers_dir` at `notes_dir`. Without it set `notes.engine = "quick"`.
-6. Optional: `uv tool install --python 3.12 pdf2zh-next` and `translate.enabled = true`.
-7. Run `paperflow doctor` until it prints `all good`. Each FAIL line ends with the fix.
+Required: Zotero 7+ (local API on: Settings → Advanced) and a logged-in Claude Code. Everything else is optional.
+
+1. `pip install "paperflow[all] @ git+https://github.com/jdfiss/zotero-obsidian-paperflow"` (Python 3.11+).
+2. `paperflow setup` is interactive (6 short questions). If you cannot hand the terminal to the user, ask them the
+   questions yourself and write `~/.paperflow/paperflow.toml` with: `[paths] notes_dir` (a folder in their
+   Obsidian vault: ask, do not guess), `[zotero] read_collection` (default "To read"; the collection must exist),
+   `[notes] language`, `research_interests`, optional `[translate] enabled = true`, optional
+   `[[discover.topics]] collection = "..." keywords = [...]`.
+3. Optional extras: DeepPaperNote plugin (deep notes; `notes.engine = "auto"` uses it when
+   `~/.deeppapernote/config.json` exists and points at `notes_dir`), `uv tool install --python 3.12 pdf2zh-next`
+   (translation), `zotero-cli` from `zotero-mcp-server` with local writes (attach translations, file papers away,
+   daily papers).
+4. Run `paperflow doctor` until it prints `all good`. Each FAIL line ends with the fix; `--` lines are optional.
 
 ## Run
 

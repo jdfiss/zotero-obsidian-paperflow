@@ -1,6 +1,6 @@
 # paperflow：存一篇論文，3 分鐘開始讀，筆記自動傳到手機
 
-**在瀏覽器按一下 Zotero Connector、存進「To read」資料夾，3 分鐘後前幾頁的中英對照就自動打開；再過幾分鐘，完整的
+**三行指令裝好。之後在瀏覽器按一下 Zotero Connector、存進「To read」資料夾，3 分鐘後前幾頁的中英對照就自動打開；再過幾分鐘，完整的
 中英對照 PDF 掛回 Zotero，Obsidian 裡多一篇深度筆記（含你畫的重點、跟你研究方向的關係、跟你論文庫裡哪幾篇有關），
 同時轉成 PDF 傳到 Telegram。** 想要一步一步的白話教學，按一個按鈕就多寫一份教學筆記。每天還會從 arXiv 和
 Hugging Face Daily Papers 挑新論文放進 Zotero，每篇附一句話介紹。
@@ -14,6 +14,20 @@ Hugging Face Daily Papers 挑新論文放進 Zotero，每篇附一句話介紹�
 | 投遞視窗與通知 | 手機上的深度筆記 PDF |
 |---|---|
 | ![paperflow inbox](docs/images/inbox.png) | ![深度筆記 PDF，公式已排版](docs/images/note-pdf.png) |
+
+## 快速開始（3 步，約 5 分鐘）
+
+需要 [Zotero 7+](https://www.zotero.org/) 和已登入的 [Claude Code](https://docs.claude.com/en/docs/claude-code)（終端機打 `claude` 能用），Python 3.11+。
+
+```bash
+pip install "paperflow[all] @ git+https://github.com/jdfiss/zotero-obsidian-paperflow"   # 1. 安裝
+paperflow setup                                                                          # 2. 回答幾個問題
+paperflow inbox                                                                          # 3. 開著這個視窗
+```
+
+`setup` 會幫你打開 Zotero、建議 Obsidian 裡的筆記資料夾、建「To read」資料夾（會先問你）、問要不要裝翻譯工具，最後全部檢查一次。之後在 arXiv 摘要頁按 Zotero Connector、選「To read」就好。
+
+只有 Zotero＋Claude Code 時會寫簡短筆記（約 2 分鐘）。下面的進階功能都是選配，`paperflow setup` 會一一問你，之後隨時可以再跑一次。
 
 ## 實測一篇
 
@@ -41,46 +55,42 @@ Claude 用量（`paperflow usage`）：深度筆記 10 分鐘，換算 API 價�
 - **用量紀錄**：每次 Claude 呼叫都記下來，`paperflow usage` 看每個步驟花多少
 - **安全重試**：額度用完或登出會停下來並說明原因，30 分鐘後再試，同一個錯誤不會一直傳 Telegram
 
-## 安裝（約 10 分鐘）
-
-```bash
-git clone https://github.com/jdfiss/zotero-obsidian-paperflow
-cd zotero-obsidian-paperflow
-pip install -e ".[all]"
-paperflow init                # 產生 ./paperflow.toml
-```
-
-1. 改 `paperflow.toml`：`paths.notes_dir`（Obsidian 裡放論文筆記的資料夾）、`notes.research_interests`、`notes.language = "zh-TW"`、`[[discover.topics]]`（每個主題對應一個 Zotero 資料夾）。中文使用者通常也設 `translate.enabled = true`、`lang_out = "zh-TW"`、`convert_zh_cn_to_zh_tw = true`。
-2. Zotero 7+：設定 → 進階 → 勾「允許此電腦上的其他應用程式與 Zotero 通訊」；新增一個叫 **`To read`** 的資料夾（名稱可在 `zotero.read_collection` 改，例如「要讀」）。
-3. `uv tool install zotero-mcp-server` → `zotero-mcp setup`，允許本機寫入（加論文、掛中英對照、移出 To read 用）。
-4. 建議：裝 DeepPaperNote 外掛，`~/.deeppapernote/config.json` 寫到 `notes_dir`；`uv tool install --python 3.12 pdf2zh-next` 開翻譯。
-5. Telegram（選用）：@BotFather 建 bot，設 `telegram.enabled = true` 和環境變數 `PAPERFLOW_TG_TOKEN`、`PAPERFLOW_TG_CHAT_ID`。
-6. `paperflow doctor` 全部檢查一次，缺什麼會告訴你怎麼補。
-
 ## 每天怎麼用
 
-```bash
-paperflow inbox       # Windows 可用 pythonw -m paperflow inbox（不跳黑視窗）
-```
+開著 `paperflow inbox`（Windows 用 `pythonw -m paperflow inbox` 不跳黑視窗，可放進開機啟動資料夾）。要讀一篇論文，三選一：
 
-視窗開著就好。要讀一篇論文，三選一：
-
-- 瀏覽器：在 arXiv **摘要頁**（`/abs/…`，不是 `/pdf/`）按 Zotero Connector，在小視窗選 **To read**
-- 桌面：把 PDF 拖進視窗（選「Read now」），或丟進 `~/Desktop/paperflow-inbox/read-now/`
+- 瀏覽器：在 arXiv **摘要頁**（`/abs/…`，不是 `/pdf/`）按 Zotero Connector，選 **To read**
+- 桌面：把 PDF 拖進視窗，或丟進 `~/Desktop/paperflow-inbox/read-now/`
 - Zotero：把條目拖進 **To read**
 
-只想存不想跑：視窗選「Just save」，或 Connector 存到別的資料夾。
+接著等通知。筆記寫好後，條目會移出「To read」，自動歸到最符合的主題資料夾。
+
+## 進階（選配）
+
+| 功能 | 得到什麼 | 怎麼開 |
+|---|---|---|
+| **深度筆記** | 方法、公式、圖表、批判（約 10 分鐘），取代簡短筆記 | 裝 [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) 外掛，再跑一次 `paperflow setup`（會自動把它指到你的筆記資料夾） |
+| **翻譯** | 3 分鐘先讀前幾頁，完整中英對照掛回 Zotero | `setup` 會用 `uv` 幫你裝 pdf2zh-next；Bing 長段落修補自動套用 |
+| **寫回 Zotero** | 中英對照掛在條目下、讀完自動歸檔、每日新論文 | [zotero-mcp](https://github.com/54yyyu/zotero-mcp)：`uv tool install zotero-mcp-server` → `zotero-mcp setup`，允許本機寫入 |
+| **每日新論文** | 每天依主題挑新論文、一句話介紹、Obsidian 每日清單 | `setup` 問主題時填（需要「寫回 Zotero」） |
+| **手機** | 筆記轉 PDF 傳到 Telegram | @BotFather 建 bot，設環境變數 `PAPERFLOW_TG_TOKEN`、`PAPERFLOW_TG_CHAT_ID` |
 
 ## 指令
 
+平常只需要 `setup` 和 `inbox`，其他是給腳本和除錯用的：
+
 ```bash
-paperflow doctor / inbox / run
+paperflow doctor                 # 全部檢查，缺什麼告訴你怎麼補
+paperflow run                    # 不開視窗、跑一次：每日新論文＋寫筆記＋Telegram 摘要
 paperflow discover [--dry-run]
 paperflow sync [--dry-run] [--redo 條目KEY]
 paperflow teach 條目KEY          # 已有筆記的論文補寫教學筆記
 paperflow usage                  # 每個步驟的 Claude 用量
 paperflow patch-pdf2zh           # 手動套用 Bing 長段落修補
+paperflow init                   # 產生完整註解版設定檔，手動編輯用
 ```
+
+替條目加 `read` 標籤也會觸發，給習慣用標籤的人。
 
 ## 常見問題
 

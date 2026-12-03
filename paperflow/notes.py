@@ -136,7 +136,7 @@ def library_notes(cfg: Config, exclude=None, limit: int = 150) -> list[tuple[str
     prefix = h(cfg, "teach_prefix")
     for f in cfg.notes_dir.rglob("*.md"):
         if (f == exclude or f.name.startswith(("_", prefix)) or f.name.endswith(".zh-CN.md")
-                or any(part.startswith("_") for part in f.relative_to(cfg.notes_dir).parts[:-1])):
+                or any(part.startswith("_") or part == "每日新論文" for part in f.relative_to(cfg.notes_dir).parts[:-1])):
             continue
         m = re.search(r'^title:\s*"?(.+?)"?\s*$', f.read_text(encoding="utf-8", errors="replace")[:1500], flags=re.M)
         out.append((f.stem, m.group(1) if m else f.stem))
