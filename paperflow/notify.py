@@ -6,8 +6,10 @@ import datetime
 import html
 import json
 import os
+import pathlib
 import urllib.parse
 import urllib.request
+import uuid
 
 from .config import Config
 
@@ -24,21 +26,69 @@ def message(disc: dict | None, sync: dict | None) -> str:
             for p in ok:
                 lines.append(f"• [{e(p['collection'])}] <a href=\"https://arxiv.org/abs/{e(p['id'])}\">"
                              f"{e(p['title'][:100])}</a>")
+                if p.get("one_liner"):
+                    lines.append(f"   ↳ {e(p['one_liner'])}")
     if sync:
         for d in sync.get("done", []):
-            extra = " + translated PDF" if d.get("translated_pdf") else ""
+            extra = (" + translated PDF" if d.get("translated_pdf") else "") + \
+                (" + teaching note" if d.get("teach") else "")
             lines.append(f"\nNote written ({e(d['how'])}){extra}: {e(d['title'][:100])}")
         if sync.get("error"):
             lines.append(f"\nStopped: {e(sync['error'])}")
     return "\n".join(lines)
 
 
-def send(cfg: Config, text: str) -> bool:
+def _creds(cfg: Config):
     if not cfg.telegram_enabled:
-        return False
+        return None, None
     token, chat = os.environ.get(cfg.telegram_token_env), os.environ.get(cfg.telegram_chat_env)
     if not token or not chat:
         print(f"[telegram] set {cfg.telegram_token_env} and {cfg.telegram_chat_env} to enable")
+        return None, None
+    return token, chat
+
+
+def send_document(cfg: Config, path, caption: str = "") -> bool:
+    """Send a file (Telegram bots: up to 50 MB)."""
+    token, chat = _creds(cfg)
+    path = pathlib.Path(path)
+    if not token or not path.exists() or path.stat().st_size > 49_000_000:
+        return False
+    b = uuid.uuid4().hex
+    parts = [f'--{b}\r\nContent-Disposition: form-data; name="{k}"\r\n\r\n{v}\r\n'.encode("utf-8")
+             for k, v in (("chat_id", str(chat)), ("caption", caption[:1000]))]
+    fname = path.name.replace('"', "'")
+    parts.append((f'--{b}\r\nContent-Disposition: form-data; name="document"; filename="{fname}"\r\n'
+                  "Content-Type: application/pdf\r\n\r\n").encode("utf-8") + path.read_bytes() + b"\r\n")
+    parts.append(f"--{b}--\r\n".encode())
+    req = urllib.request.Request(f"https://api.telegram.org/bot{token}/sendDocument", data=b"".join(parts),
+                                 headers={"Content-Type": f"multipart/form-data; boundary={b}"})
+    try:
+        with urllib.request.urlopen(req, timeout=120) as r:
+            return bool(json.loads(r.read()).get("ok"))
+    except Exception as ex:  # noqa: BLE001
+        print(f"[telegram] file send failed: {type(ex).__name__}")  # not the text: it can contain the token
+        return False
+
+
+def repeated_error(cfg: Config, err: str, hours: int = 6) -> bool:
+    """True if the same error was already sent within `hours` (a retry loop must not spam the chat)."""
+    p = cfg.state_dir / "last_error.json"
+    now = datetime.datetime.now()
+    try:
+        last = json.loads(p.read_text(encoding="utf-8"))
+        if last["error"] == err and now - datetime.datetime.fromisoformat(last["at"]) < datetime.timedelta(hours=hours):
+            return True
+    except (OSError, ValueError, KeyError):
+        pass
+    cfg.state_dir.mkdir(parents=True, exist_ok=True)
+    p.write_text(json.dumps({"error": err, "at": now.isoformat(timespec="seconds")}), encoding="utf-8")
+    return False
+
+
+def send(cfg: Config, text: str) -> bool:
+    token, chat = _creds(cfg)
+    if not token:
         return False
     data = urllib.parse.urlencode({"chat_id": chat, "text": text[:4000], "parse_mode": "HTML",
                                    "disable_web_page_preview": "true"}).encode()

@@ -1,145 +1,221 @@
-# paperflow: Zotero → Claude Code → Obsidian paper-reading pipeline
+# paperflow: save a paper, start reading in 3 minutes, get the notes on your phone
 
 [![tests](https://github.com/jdfiss/zotero-obsidian-paperflow/actions/workflows/tests.yml/badge.svg)](https://github.com/jdfiss/zotero-obsidian-paperflow/actions/workflows/tests.yml)
 ![python](https://img.shields.io/badge/python-3.11%2B-blue)
 ![license](https://img.shields.io/badge/license-MIT-green)
 ![Claude Code](https://img.shields.io/badge/Claude%20Code-skill%20%2B%20CLI-orange)
 
-**Tag a paper `read` in Zotero and get a deep Obsidian note with your own highlights and a
-translated PDF next to it. New papers from arXiv and Hugging Face Daily Papers land in Zotero
-every day, ranked by similarity to your library.** It runs on your Claude Code login: no extra LLM
-API key, no server, no cron required.
+**Save a paper into Zotero's "To read" folder (one click in the browser). Three minutes later its first pages
+open side by side with a translation. A few minutes after that the full bilingual PDF is attached in Zotero, and
+a deep Obsidian note with your highlights, why it matters to *your* research and links to related papers you
+already have lands in your vault and on your phone as a PDF.** Want it explained step by step? One button writes
+a teaching note too. New papers from arXiv and Hugging Face Daily Papers arrive in Zotero every day with a
+one-sentence pitch.
 
-[繁體中文說明 → README.zh-TW.md](README.zh-TW.md) · For AI agents: [AGENTS.md](AGENTS.md) · [llms.txt](llms.txt)
+Runs on your Claude Code login: no extra LLM API key, no server, no cron.
 
-## Why
+[繁體中文說明 → README.zh-TW.md](README.zh-TW.md) · For AI agents: [AGENTS.md](AGENTS.md) · [llms.txt](llms.txt) · [Changelog](CHANGELOG.md)
 
-Most "AI paper reader" tools summarise a PDF. The note you actually want also knows **what you
-highlighted** and **why the paper matters for your own work**, sits in your Obsidian vault next to
-everything else you know, and appears without you running anything. paperflow glues together the
-best existing pieces (Zotero, Claude Code, [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote),
-[pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)) so the whole loop
-**find → read → note → translate** is one tag in Zotero.
+## A real run
 
-- **One trigger.** The Zotero tag you already use for "done" starts the pipeline.
-- **Your highlights, not just the abstract.** Zotero annotations (colour, page, comment) are grouped into the note.
-- **Personal relevance.** A section that ties the paper to the research interests in your config.
-- **No new keys.** Uses the `claude` CLI you are already logged into; discovery and translation are free.
-- **Agent-ready.** `paperflow doctor` explains every missing piece; [AGENTS.md](AGENTS.md) and a Claude Code skill let an agent set it up for you.
+One 20-page arXiv paper (EGBO, RL for RAG), saved into "To read" at 14:45:30 on a laptop:
 
-## Sample run
+| Time | What you see |
+|---|---|
+| +0:00 | Inbox window: "1 paper to read" |
+| **+2:36** | First 3 pages, side by side with the translation, open by themselves. Popup: *Start reading* / *Also write a teaching note* |
+| +6:26 | Full bilingual PDF attached to the Zotero item and opened in Zotero |
+| +10:53 | Deep note (figures, formulas, critique) + *My highlights* + *Relevance to my research* + *Related topics* in Obsidian; the item leaves "To read"; the note arrives in Telegram as a PDF |
 
-Tagging one 30-page arXiv paper `read` produced, in about 17 minutes:
+Claude usage for that paper (`paperflow usage`): deep note 10 min, ≈ US$4.4 at API prices; personal sections
+≈ US$0.4. On a Claude subscription that is quota, not money. Translation (Bing), Telegram and PDF rendering are free.
 
 ```text
-Papers/LLM-Reasoning/<paper title>/
-├── <paper title>.md            ~32k characters: summary, research question, experiment design,
-│                               findings, alternative explanations, strength of conclusions,
-│                               limitations, My highlights, Relevance to my research, My notes
-├── <paper title>.zh-TW.pdf     full translation, layout and formulas kept, linked from the note
-└── images/                     7 figures and tables cropped from the PDF, embedded in the note
+Papers/RAG/<paper title>/
+├── <paper title>.md              deep note + My highlights + Relevance + Related topics
+├── Teach_<paper title>.md        only if you asked: concepts, worked example, the math with numbers, self-check
+├── <paper title>.zh-TW.pdf       translated PDF (layout and formulas kept)
+└── images/                       figures and tables cropped from the PDF
+Zotero item
+└── Bilingual - <paper title>.pdf original | translation, page by page
 ```
 
 ```mermaid
 flowchart LR
-  A[arXiv API<br/>HF Daily Papers] -->|paperflow discover<br/>once a day| B[(Zotero<br/>tag: to-read, auto)]
-  B -->|you read, highlight,<br/>tag: read| C{paperflow sync}
-  C -->|claude -p + DeepPaperNote skill| D[Deep note<br/>formulas, figures, analysis]
-  C -->|claude -p| E[My highlights +<br/>Relevance to my research]
-  C -->|pdf2zh-next, optional| F[Translated PDF]
-  D & E & F --> G[(Obsidian vault)]
-  C -.optional.-> H[Telegram summary]
+  A[arXiv / HF Daily Papers] -->|discover, daily,<br/>one-line pitch| B[(Zotero)]
+  W[Browser: Zotero Connector<br/>pick 'To read'] --> R
+  X[Drag PDFs onto<br/>paperflow inbox] --> R
+  B -->|drag into| R[Zotero 'To read']
+  R --> S{paperflow sync}
+  S -->|pdf2zh-next| T1[first 3 pages<br/>~3 min]
+  T1 --> T2[full bilingual PDF<br/>attached in Zotero]
+  S -->|claude -p + DeepPaperNote| D[deep note]
+  D -->|claude -p| P[highlights, relevance,<br/>related topics]
+  S -.button.-> TN[teaching note]
+  P & TN --> O[(Obsidian)]
+  P & TN -->|PDF| TG[Telegram]
 ```
 
-## What you get
+## What's in it
 
-| Step | What happens | Tool behind it |
+| | What happens | Behind it |
 |---|---|---|
-| Discover | Every day, up to N new papers per topic go into the matching Zotero collection, tagged `to-read` + `auto`. Ranked by embedding similarity to papers you actually keep once your library has ≥ 5 | HF Daily Papers API, arXiv API, [fastembed](https://github.com/qdrant/fastembed) (optional) |
-| Read | You read in Zotero and highlight. Status tags `to-read / reading / read / important` with colours, toggled by keys 1-4 | Zotero 7+ |
-| Note | Tag `read` → a deep note (method, formulas, embedded figures, critique) written into your vault | [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) skill via `claude -p` |
-| Personalise | Adds **My highlights** (your Zotero annotations grouped by theme, with page numbers) and **Relevance to my research** (from `research_interests`) | `claude -p` |
-| Translate | Full PDF translated with layout and formulas kept, linked from the note | [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (optional, external) |
-| Notify | One Telegram message: new papers, notes written, errors | Telegram Bot API (optional) |
-
-Without DeepPaperNote, `notes.engine = "quick"` writes a shorter note with one `claude -p` call.
+| **Three ways in** | Browser: Zotero Connector → pick the "To read" collection. Desktop: drag PDFs onto the `paperflow inbox` window or into its folder. Zotero: drag any item into "To read" | Zotero connector API (local) |
+| **Read in 3 minutes** | The first `preview_pages` pages are translated first and opened side by side; the rest follows from cache | [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) (optional, external) |
+| **Bilingual PDF in Zotero** | Original \| translation page by page, attached to the item, opened in Zotero's reader | pdf2zh-next + `zotero-cli` |
+| **Long paragraphs fixed** | pdf2zh-next's free Bing engine cuts every paragraph longer than 1000 characters (blank space where the rest should be). paperflow patches your local install to translate long paragraphs in chunks and clears the truncated cache | `paperflow/pdf2zh_patch.py` |
+| **Deep note** | Method, formulas, embedded figures, critique | [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) via `claude -p` (or `engine = "quick"`) |
+| **Your highlights** | Zotero annotations grouped by theme with page numbers and your comments | `claude -p` |
+| **Relevance + related topics** | How the paper ties to your `research_interests`; `[[links]]` to related notes already in your vault, #tags, what to read next. Same call, almost no extra cost | `claude -p` |
+| **Teaching note, on demand** | A long step-by-step explainer: concept map, analogies, a worked example, formulas with numbers plugged in, how to read the results table, critique, self-check with hidden answers. Press the button early and it is written in parallel with the deep note | `claude -p` |
+| **On your phone** | Deep note and teaching note rendered to PDF (math typeset with KaTeX) and sent to Telegram | Chrome/Edge headless, Telegram Bot API |
+| **Daily discovery** | New papers per topic into the matching collection, ranked by similarity to papers you keep, each with a one-sentence pitch in Zotero's Extra field and in Telegram | HF Daily Papers, arXiv API, [fastembed](https://github.com/qdrant/fastembed) |
+| **Usage report** | Every Claude call is logged; `paperflow usage` shows minutes, tokens and API-price estimate per step | `claude -p --output-format json` |
+| **Safe retries** | Out of Claude quota or logged out → it stops, says which, waits 30 min, and does not spam Telegram with the same error | |
 
 ## Requirements
 
 - Python 3.11+
 - [Zotero 7+](https://www.zotero.org/) with the local API on: *Settings → Advanced → Allow other applications on this computer to communicate with Zotero*
 - [Claude Code](https://docs.claude.com/en/docs/claude-code) CLI, logged in (`claude` works in a terminal)
-- [zotero-mcp](https://github.com/54yyyu/zotero-mcp) for `zotero-cli` (only `discover` writes to Zotero): `uv tool install zotero-mcp-server`, then `zotero-mcp setup` and allow local writes
-- Optional: [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) Claude Code plugin, [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next)
+- [zotero-mcp](https://github.com/54yyyu/zotero-mcp) for `zotero-cli`: `uv tool install zotero-mcp-server`, then `zotero-mcp setup` and allow local writes (used to add discovered papers, attach the bilingual PDF, move items out of "To read")
+- Recommended: [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) Claude Code plugin, [pdf2zh-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next), Chrome or Edge (notes as PDF)
 
-## Install
+## Install (10 minutes)
 
 ```bash
 git clone https://github.com/jdfiss/zotero-obsidian-paperflow
 cd zotero-obsidian-paperflow
-pip install -e ".[all]"          # [rank] = similarity ranking, [zh] = Simplified→Traditional Chinese
-paperflow init                   # writes ./paperflow.toml
-# edit paperflow.toml: notes_dir, topics (each needs an existing Zotero collection), research_interests
-paperflow doctor                 # checks Zotero, claude, zotero-cli, DeepPaperNote, pdf2zh-next
+pip install -e ".[all]"     # or pick: [rank] similarity ranking, [zh] Simplified→Traditional Chinese,
+                            #          [pdf] notes as PDF, [inbox] drag-and-drop window
+paperflow init              # writes ./paperflow.toml
 ```
 
-DeepPaperNote (optional, recommended): install the plugin from its repo, then make
-`~/.deeppapernote/config.json` write into the same folder as `notes_dir`:
+1. **Edit `paperflow.toml`**: `paths.notes_dir` (a folder in your Obsidian vault), `notes.research_interests`,
+   `notes.language`, and one `[[discover.topics]]` block per Zotero collection you want papers in.
+2. **In Zotero**, create a collection named **`To read`** (My Library → right-click → New Collection). Create the
+   topic collections too.
+3. **DeepPaperNote** (recommended): install the plugin, then make `~/.deeppapernote/config.json` write into
+   `notes_dir`:
+   ```json
+   { "output_language": "en", "save_mode": "obsidian", "obsidian_vault": "/path/to/vault", "papers_dir": "Papers" }
+   ```
+4. **Translation** (optional): `uv tool install --python 3.12 pdf2zh-next`, set `translate.enabled = true` and
+   `lang_out`. The Bing fix is applied automatically (`paperflow patch-pdf2zh` to do it by hand).
+5. **Telegram** (optional): create a bot with @BotFather, set `telegram.enabled = true` and the environment
+   variables `PAPERFLOW_TG_TOKEN` / `PAPERFLOW_TG_CHAT_ID`. Values are never written to disk or printed.
+6. `paperflow doctor` checks all of it and prints the fix for anything missing.
 
-```json
-{ "output_language": "en", "save_mode": "obsidian", "obsidian_vault": "/path/to/vault", "papers_dir": "Papers" }
-```
+## Daily use
 
-Translation (optional): `uv tool install --python 3.12 pdf2zh-next`, then `translate.enabled = true`.
-
-## Use
+Start the window once a day (or put it in your startup folder):
 
 ```bash
-paperflow discover --dry-run     # see what would be added
-paperflow discover               # add today's papers to Zotero
-paperflow sync --dry-run         # list papers tagged read that have no note yet
-paperflow sync                   # write the notes
-paperflow sync --redo ITEMKEY    # rewrite one note
-paperflow run                    # start Zotero if needed, discover once a day, sync, notify
+paperflow inbox          # Windows: pythonw -m paperflow inbox  (no console window)
 ```
 
-One-click on Windows: copy [`scripts/paperflow-windows.bat`](scripts/paperflow-windows.bat) to the
-desktop and fix the two paths. It opens Zotero and runs `paperflow run` in the background, so
-opening Zotero is the whole routine.
+It runs discovery once a day, then keeps watching. To read a paper, do any one of:
 
-### Telegram (optional)
+- **Browser**: on the arXiv *abstract* page (`/abs/...`, not `/pdf/`), click the Zotero Connector and pick **To read** in its popup.
+- **Desktop**: drag PDFs onto the window with *Read now* selected, or drop them into `~/Desktop/paperflow-inbox/read-now/`.
+- **Zotero**: drag an item (e.g. one that `discover` added) into **To read**.
 
-Set `telegram.enabled = true` and the environment variables `PAPERFLOW_TG_TOKEN` and
-`PAPERFLOW_TG_CHAT_ID`. Messages are sent only when something happened.
+Then just wait for the popups. To keep a paper without processing it: *Just save* in the window, or save it to
+any other collection with the Connector.
+
+| Popup | Buttons |
+|---|---|
+| 📖 Start reading (first pages ready) | Open first pages · **Also write a teaching note** · Zotero |
+| ✅ Done | Open note · Write teaching note · Open bilingual · Zotero |
+| ⚠ Stopped (quota / login) | retries by itself after 30 min, or press *Check now* |
+
+## Commands
+
+```bash
+paperflow doctor                 # check everything, print fixes
+paperflow inbox                  # the window (above)
+paperflow run                    # one-shot: start Zotero, discover once a day, sync, Telegram summary
+paperflow discover [--dry-run]   # add today's papers to Zotero
+paperflow sync [--dry-run]       # process everything in "To read" (or tagged `read`)
+paperflow sync --redo ITEMKEY    # rewrite one note
+paperflow teach ITEMKEY          # add a teaching note to a paper that already has a note
+paperflow usage                  # Claude minutes / tokens / API-price estimate per step
+paperflow patch-pdf2zh           # apply the Bing long-paragraph fix by hand
+```
+
+`ITEMKEY` is the 8-character key in the item's `zotero://select/library/items/XXXXXXXX` link.
+
+## Configuration reference
+
+Everything lives in `paperflow.toml` (see [`config.example.toml`](paperflow/config.example.toml), every key is
+commented). The ones people change most:
+
+| Key | Default | Meaning |
+|---|---|---|
+| `zotero.read_collection` | `"To read"` | saving into this collection starts the flow |
+| `zotero.move_out_after_notes` | `true` | move the item out and tag it `read` when done |
+| `notes.engine` | `"deeppapernote"` | or `"quick"` (one call, shorter note, cheaper) |
+| `notes.language` | `"en"` | `"en"` or `"zh-TW"` for the sections paperflow writes |
+| `notes.teaching` | `"ask"` | `"ask"` (button), `"always"`, `"off"` |
+| `notes.related_topics` | `true` | the Related topics section |
+| `translate.preview_pages` | `3` | first pages translated first; `0` = off |
+| `translate.dual` / `attach_dual` | `true` | side-by-side PDF attached in Zotero |
+| `telegram.send_note_pdfs` | `true` | notes as PDF to Telegram |
+| `discover.one_liners` | `true` | one-sentence pitch per new paper |
+
+## Cost and speed
+
+Measured on real papers (Claude Opus via Claude Code; API-price estimates, `paperflow usage` shows yours):
+
+| Step | Time | ≈ API price |
+|---|---|---|
+| Deep note (DeepPaperNote) | 8–10 min | US$4.4–5.9 |
+| Highlights + relevance + related topics | < 1 min | US$0.4–0.5 |
+| Quick note (`engine = "quick"`) | 2 min | US$2.4 |
+| Teaching note | ~10 min | similar to the deep note, so it is opt-in |
+| Translation, Telegram, PDF rendering | 3 + 4 min | free |
+
+Most of the deep-note cost is re-reading cached context across its ~75 agent turns. If you run out of quota,
+use `engine = "quick"` for papers you only skim.
+
+## Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| Connector shows "Saving to..." but nothing arrives | Save from the arXiv **abstract** page, not the `/pdf/` viewer. Zotero must be open (otherwise the Connector saves to zotero.org) |
+| Translation has blank gaps after long paragraphs | Old pdf2zh-next cache: `paperflow patch-pdf2zh` (patches and clears truncated cache entries), then `sync --redo` |
+| A heading is translated in pieces ("Scorin g ... wi thheld") | Upstream layout bug in babeldoc 0.7 (pdf2zh-next pins `<0.8`); harmless, waiting for an upstream release |
+| "Claude usage limit reached" | Wait for the quota to reset; the inbox retries after 30 min |
+| "Claude Code is logged out" | `claude auth login` |
+| Nothing happens when saving into "To read" | `paperflow doctor`; the collection name must match `read_collection` exactly |
+| Item stays in "To read" | `zotero-cli` needs local writes enabled (`zotero-mcp setup`) |
 
 ## Notes on behaviour
 
-- Nothing is written to `zotero.sqlite`. Reads go through the local API; adds go through `zotero-cli`.
-- Papers added by `discover` only carry a link; `sync` downloads the arXiv PDF to `state_dir/downloads`
-  so it can be read and translated.
-- A paper seen once is never re-added, even if you delete it.
-- If Claude Code is logged out, `sync` stops with exit code 2 and says to run `claude auth login`
-  instead of writing a worse note.
-- Machine translation renders some model names literally (e.g. *Gemini* in Chinese). LLM engines in
-  pdf2zh-next accept glossaries; the free Bing engine does not.
+- Nothing is written to `zotero.sqlite`. Reads go through the local API; writes (add paper, attach PDF, move out
+  of "To read", one-liner in Extra) go through `zotero-cli`.
+- Papers added by `discover` only carry a link; `sync` downloads the arXiv PDF to `state_dir/downloads`.
+- A paper seen once by `discover` is never re-added, even if you delete it.
+- Only one sync runs at a time (lock file), so the window and a manual run never write the same paper twice.
 
 ## Use it from an agent
 
-This repo is also a Claude Code skill (`skills/paperflow/SKILL.md`). An agent can install and run it
-by following [AGENTS.md](AGENTS.md).
+This repo is also a Claude Code skill (`skills/paperflow/SKILL.md`). An agent can install and run it by
+following [AGENTS.md](AGENTS.md).
 
 ## Related projects
 
 | Project | What it does | How paperflow differs |
 |---|---|---|
-| [zotero-arxiv-daily](https://github.com/TideDra/zotero-arxiv-daily) | daily arXiv recommendations by email, ranked against your Zotero | paperflow adds papers straight into Zotero collections and then writes the notes |
-| [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) | one deep Obsidian note per paper, on request | paperflow triggers it from Zotero and adds your highlights, relevance and translation |
+| [zotero-arxiv-daily](https://github.com/TideDra/zotero-arxiv-daily) | daily arXiv recommendations by email, ranked against your Zotero | paperflow puts papers into Zotero and then reads, translates and notes them |
+| [DeepPaperNote](https://github.com/917Dhj/DeepPaperNote) | one deep Obsidian note per paper, on request | paperflow triggers it from Zotero and adds highlights, relevance, related topics, translation, teaching note |
 | [zotero-mcp](https://github.com/54yyyu/zotero-mcp) | lets an assistant read and edit Zotero | paperflow is an unattended pipeline built on top of it |
-| [PDFMathTranslate](https://github.com/PDFMathTranslate/PDFMathTranslate) | layout-preserving PDF translation | used as an optional step |
+| [PDFMathTranslate-next](https://github.com/PDFMathTranslate/PDFMathTranslate-next) | layout-preserving PDF translation | used as the translation step, with a fix for long paragraphs |
 
 ## Credits and licences
 
-paperflow is MIT. It calls, but does not include, DeepPaperNote (MIT), pdf2zh-next (AGPL-3.0, run
-as a separate program), zotero-mcp (MIT) and Claude Code. Similarity ranking follows the idea of
-[TideDra/zotero-arxiv-daily](https://github.com/TideDra/zotero-arxiv-daily) (re-implemented, no
-code copied). See [THIRD_PARTY.md](THIRD_PARTY.md).
+paperflow is MIT. It calls, but does not include, DeepPaperNote (MIT), pdf2zh-next (AGPL-3.0, run as a separate
+program; the Bing fix edits only your local install), zotero-mcp (MIT), Claude Code, markdown-it-py (MIT),
+KaTeX (MIT) and tkinterdnd2 (MIT). Similarity ranking follows the idea of
+[TideDra/zotero-arxiv-daily](https://github.com/TideDra/zotero-arxiv-daily) (re-implemented). See
+[THIRD_PARTY.md](THIRD_PARTY.md).

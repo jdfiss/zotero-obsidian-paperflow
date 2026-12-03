@@ -3,8 +3,11 @@
   paperflow doctor              check every dependency and say what to fix
   paperflow discover [--dry-run] [--days N]
   paperflow sync [--dry-run] [--redo ITEM_KEY]
-  paperflow run                 what the desktop shortcut runs: start Zotero, discover once a day,
-                                write notes for papers tagged read, send the optional Telegram summary
+  paperflow run                 start Zotero, discover once a day, write notes, send the Telegram summary
+  paperflow inbox               the always-on drop window (drag PDFs in, watches Zotero "To read")
+  paperflow teach ITEM_KEY      add a teaching note to a paper that already has a note
+  paperflow usage               how much Claude each step used (from the usage log)
+  paperflow patch-pdf2zh        fix pdf2zh-next's Bing translator cutting long paragraphs (automatic too)
 """
 from __future__ import annotations
 
@@ -48,9 +51,31 @@ def doctor(cfg: config.Config) -> int:
                               "make obsidian_vault + papers_dir in ~/.deeppapernote/config.json equal notes_dir")
         else:
             bad += 1
+    try:
+        has_read = bool(zotero.read_collection_key(cfg))
+    except OSError:
+        has_read = False
+    _check(has_read, f"Zotero collection '{cfg.read_collection}' exists (saving into it starts the flow)",
+           f"in Zotero: My Library > right-click > New Collection... > '{cfg.read_collection}' (tagging '{cfg.tag_read}' also works)")
     if cfg.translate_enabled:
-        bad += not _check(bool(find_pdf2zh(cfg)), "pdf2zh-next installed (translation)",
+        ok = bool(find_pdf2zh(cfg))
+        bad += not _check(ok, "pdf2zh-next installed (translation)",
                           "uv tool install --python 3.12 pdf2zh-next, or set translate.enabled = false")
+        if ok and cfg.translate_engine == "bing" and cfg.patch_bing:
+            from .pdf2zh_patch import ensure_patched, find_bing
+            _check(bool(find_bing()) and ensure_patched(), "pdf2zh Bing long-paragraph fix applied",
+                   "run `paperflow patch-pdf2zh`; if it cannot find bing.py, long paragraphs may be cut off")
+    if cfg.telegram_enabled and cfg.send_note_pdfs:
+        from .notepdf import find_chrome
+        try:
+            import markdown_it  # noqa: F401
+            import mdit_py_plugins  # noqa: F401
+            mdok = True
+        except ImportError:
+            mdok = False
+        _check(mdok, "markdown-it-py installed (notes as PDF)", 'pip install "paperflow[pdf]"')
+        _check(bool(find_chrome(cfg.chrome)), "Chrome / Edge / Chromium found (notes as PDF)",
+               "install Chrome, or set notes.chrome in paperflow.toml")
     if cfg.convert_zh_cn_to_zh_tw:
         try:
             import opencc  # noqa: F401
@@ -78,9 +103,30 @@ def run_all(cfg: config.Config) -> int:
     except SystemExit as e:
         rc = int(e.code or 1)
         rep = json.loads((cfg.state_dir / "last_sync.json").read_text(encoding="utf-8"))
-    if disc is not None or (rep and (rep.get("done") or rep.get("error"))):
+    err = (rep or {}).get("error")
+    if disc is None and not (rep or {}).get("done") and err and notify.repeated_error(cfg, err):
+        print("[run] same error already reported recently; not re-sending to Telegram")
+    elif disc is not None or (rep and (rep.get("done") or rep.get("error"))):
         notify.send(cfg, notify.message(disc, rep))
     return rc
+
+
+def usage(cfg: config.Config) -> int:
+    log = cfg.logs_dir / "claude_usage.jsonl"
+    if not log.exists():
+        print(f"no usage recorded yet ({log})")
+        return 0
+    rows = [json.loads(x) for x in log.read_text(encoding="utf-8").splitlines() if x.strip()]
+    agg: dict[str, list] = {}
+    for r in rows:
+        a = agg.setdefault(r["task"], [0, 0.0, 0.0, 0, 0])
+        a[0] += 1; a[1] += r.get("cost_usd") or 0; a[2] += r.get("minutes") or 0
+        a[3] += r.get("input_tokens") or 0; a[4] += r.get("output_tokens") or 0
+    print(f"{'step':<18}{'runs':>5}{'avg $':>9}{'avg min':>9}{'avg in tok':>13}{'avg out tok':>13}")
+    for task, (n, c, m, i, o) in sorted(agg.items(), key=lambda kv: -kv[1][1]):
+        print(f"{task:<18}{n:>5}{c / n:>9.2f}{m / n:>9.1f}{i // n:>13,}{o // n:>13,}")
+    print("$ = Claude Code's API-price estimate; on a subscription this is quota, not money.")
+    return 0
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -97,6 +143,11 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--dry-run", action="store_true")
     p.add_argument("--redo")
     sub.add_parser("run")
+    sub.add_parser("inbox")
+    p = sub.add_parser("teach")
+    p.add_argument("key")
+    sub.add_parser("usage")
+    sub.add_parser("patch-pdf2zh")
     sub.add_parser("init", help="write a starter paperflow.toml in the current folder")
     a = ap.parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
@@ -122,6 +173,19 @@ def main(argv: list[str] | None = None) -> int:
         zotero.ensure_running(cfg)
         sync.run(cfg, dry_run=a.dry_run, redo=a.redo)
         return 0
+    if a.cmd == "inbox":
+        from . import inbox
+        return inbox.main(cfg)
+    if a.cmd == "teach":
+        zotero.ensure_running(cfg)
+        return 0 if sync.teach_only(cfg, a.key).get("teach_path") else 1
+    if a.cmd == "usage":
+        return usage(cfg)
+    if a.cmd == "patch-pdf2zh":
+        from .pdf2zh_patch import ensure_patched, find_bing
+        b = find_bing()
+        print(f"bing.py: {b or 'not found'}")
+        return 0 if b and ensure_patched(b) else 1
     return run_all(cfg)
 
 

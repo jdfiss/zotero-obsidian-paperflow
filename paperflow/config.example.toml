@@ -18,6 +18,12 @@ api = "http://127.0.0.1:23119/api/users/0"
 tag_to_read = "to-read"
 tag_read = "read"            # tagging an item with this triggers note writing
 tag_auto = "auto"            # added by `discover`
+# Saving a paper into this collection (Zotero Connector: pick it in the popup, or drag an item into it)
+# starts the whole flow. Create it in Zotero first. Tagging `tag_read` works too.
+read_collection = "To read"
+# After the note is written: take the item out of read_collection and tag it `tag_read` (needs zotero-cli
+# with local writes; see README).
+move_out_after_notes = true
 keep_tags = ["reading", "read", "important"]   # auto items with these count as "my library" for ranking
 
 [notes]
@@ -27,6 +33,22 @@ reader_profile = "a graduate student in machine learning"
 research_interests = "LLM agents, reinforcement learning for LLMs (PPO/DPO/GRPO), reasoning"
 # DeepPaperNote writes Simplified Chinese when its output_language is zh-CN; convert to Taiwan Traditional.
 convert_zh_cn_to_zh_tw = false
+# Teaching note: a long step-by-step explainer next to the deep note (concepts, worked example, the math with
+# numbers plugged in, how to read the results table, self-check questions). It costs about as much as the deep
+# note, so by default it is written only when you ask:
+#   "ask"    = press "Also write a teaching note" in the inbox popup (or `paperflow teach ITEM_KEY`);
+#              pressed early it is written in parallel with the deep note
+#   "always" = every paper        "off" = never
+teaching = "ask"
+# Optional: one of your own notes whose structure/tone the teaching note should follow.
+teaching_example = ""
+# Add a "Related topics" section (links to related notes already in your library, #tags, what to read next).
+# Same Claude call as the personal sections, so it costs almost nothing extra.
+related_topics = true
+# Notes as PDF (for Telegram) need Chrome / Edge / Chromium. Empty = find it automatically.
+chrome = ""
+# KaTeX for math in those PDFs: empty = jsDelivr CDN; or a local folder holding katex.min.js/css.
+katex_dir = ""
 
 [translate]
 enabled = false              # needs pdf2zh-next installed separately (AGPL-3.0, run as an external tool)
@@ -34,6 +56,15 @@ engine = "bing"              # free, no key. Others (openai, deepl, ...) need th
 lang_in = "en"
 lang_out = "zh-TW"
 pdf2zh = ""                  # path to pdf2zh_next; empty = look on PATH and ~/.local/bin
+# Translate the first N pages first (~3 min) so you can start reading; the rest follows. 0 = off.
+preview_pages = 3
+# Also make a side-by-side (original | translation) PDF and attach it to the Zotero item.
+dual = true
+attach_dual = true
+# pdf2zh-next's Bing translator cuts every paragraph longer than 1000 characters (the translation stops
+# mid-sentence and leaves blank space). paperflow patches your local install to translate long paragraphs in
+# chunks. See paperflow/pdf2zh_patch.py.
+patch_bing = true
 
 [discover]
 days = 2                     # look back this many days
@@ -41,6 +72,7 @@ max_per_topic = 2
 hf_min_upvotes = 10
 similarity_min_corpus = 5    # rank by similarity to your library once it has this many papers
 embed_model = "BAAI/bge-small-en-v1.5"
+one_liners = true            # one Claude call writes a one-sentence pitch per new paper (Zotero Extra + Telegram)
 
 # One block per Zotero collection (the collection must already exist).
 [[discover.topics]]
@@ -66,3 +98,9 @@ enabled = false
 # Names of the environment variables that hold the bot token and chat id (values are never stored).
 token_env = "PAPERFLOW_TG_TOKEN"
 chat_id_env = "PAPERFLOW_TG_CHAT_ID"
+# Send the deep note and teaching note as PDFs (math typeset) when a paper is done.
+send_note_pdfs = true
+
+[inbox]
+# `paperflow inbox` watches <folder>/read-now and <folder>/just-save for dropped PDFs.
+folder = "~/Desktop/paperflow-inbox"

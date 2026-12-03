@@ -55,6 +55,21 @@ class Config:
     telegram_enabled: bool
     telegram_token_env: str
     telegram_chat_env: str
+    # v0.2
+    read_collection: str = "To read"
+    move_out_after_notes: bool = True
+    teaching: str = "ask"
+    teaching_example: pathlib.Path | None = None
+    related_topics: bool = True
+    preview_pages: int = 3
+    dual: bool = True
+    attach_dual: bool = True
+    patch_bing: bool = True
+    send_note_pdfs: bool = True
+    chrome: str = ""
+    katex_dir: str = ""
+    inbox_folder: pathlib.Path | None = None
+    one_liners: bool = True
     source: pathlib.Path | None = None
 
     @property
@@ -92,6 +107,7 @@ def load(explicit: str | None = None) -> Config:
 def from_dict(raw: dict, src: pathlib.Path | None = None) -> Config:
     paths, z, notes = raw.get("paths", {}), raw.get("zotero", {}), raw.get("notes", {})
     tr, disc, tg = raw.get("translate", {}), raw.get("discover", {}), raw.get("telegram", {})
+    inbox = raw.get("inbox", {})
     if not paths.get("notes_dir"):
         raise SystemExit("paths.notes_dir is required in paperflow.toml")
     return Config(
@@ -122,5 +138,19 @@ def from_dict(raw: dict, src: pathlib.Path | None = None) -> Config:
         telegram_enabled=bool(tg.get("enabled", False)),
         telegram_token_env=tg.get("token_env", "PAPERFLOW_TG_TOKEN"),
         telegram_chat_env=tg.get("chat_id_env", "PAPERFLOW_TG_CHAT_ID"),
+        read_collection=z.get("read_collection", "To read"),
+        move_out_after_notes=bool(z.get("move_out_after_notes", True)),
+        teaching=str(notes.get("teaching", "ask")),
+        teaching_example=_path(notes.get("teaching_example")),
+        related_topics=bool(notes.get("related_topics", True)),
+        preview_pages=int(tr.get("preview_pages", 3)),
+        dual=bool(tr.get("dual", True)),
+        attach_dual=bool(tr.get("attach_dual", True)),
+        patch_bing=bool(tr.get("patch_bing", True)),
+        send_note_pdfs=bool(tg.get("send_note_pdfs", True)),
+        chrome=notes.get("chrome", ""),
+        katex_dir=notes.get("katex_dir", ""),
+        inbox_folder=_path(inbox.get("folder", "~/Desktop/paperflow-inbox")),
+        one_liners=bool(disc.get("one_liners", True)),
         source=src,
     )

@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "paperflow"
-version = "0.1.0"
-description = "Zotero + Claude Code + Obsidian paper-reading pipeline: daily arXiv / Hugging Face paper discovery into Zotero, tag a paper 'read' and get a deep Obsidian note with your highlights, plus an optional translated PDF."
+version = "0.2.0"
+description = "Save a paper to Zotero, start reading a side-by-side translation in 3 minutes, get a deep Obsidian note, an optional step-by-step teaching note, and the PDFs on your phone. Zotero + Claude Code + Obsidian, with daily arXiv / Hugging Face discovery."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
@@ -19,7 +19,10 @@ dependencies = []
 [project.optional-dependencies]
 rank = ["numpy", "fastembed"]
 zh = ["opencc-python-reimplemented"]
-all = ["numpy", "fastembed", "opencc-python-reimplemented"]
+pdf = ["markdown-it-py", "mdit-py-plugins"]
+inbox = ["tkinterdnd2", "pymupdf"]
+all = ["numpy", "fastembed", "opencc-python-reimplemented", "markdown-it-py", "mdit-py-plugins", "tkinterdnd2",
+       "pymupdf"]
 dev = ["pytest"]
 
 [project.scripts]

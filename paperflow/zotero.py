@@ -66,6 +66,58 @@ def collections_map(cfg: Config) -> dict:
     return {c["key"]: c["data"]["name"] for c in get_all(cfg, "/collections")}
 
 
+def read_collection_key(cfg: Config, cmap: dict | None = None) -> str | None:
+    cmap = cmap if cmap is not None else collections_map(cfg)
+    return next((k for k, n in cmap.items() if n.strip() == cfg.read_collection), None)
+
+
+def trigger_items(cfg: Config, cmap: dict | None = None) -> list:
+    """Items that should get notes: in the `read_collection` folder (save there with the Zotero Connector,
+    or drag items into it) or tagged `tag_read`. De-duplicated, top-level only."""
+    items = {i["key"]: i for i in items_with_tag(cfg, cfg.tag_read)}
+    key = read_collection_key(cfg, cmap)
+    if key:
+        for i in get_all(cfg, f"/collections/{key}/items/top"):
+            if i["data"].get("itemType") not in ("attachment", "note", "annotation") or \
+                    i["data"].get("contentType") == "application/pdf":
+                items.setdefault(i["key"], i)
+    return list(items.values())
+
+
+def zcli(*args: str) -> str:
+    """zotero-cli from zotero-mcp (local write access must be enabled in `zotero-mcp setup`)."""
+    r = subprocess.run(["zotero-cli", *args], capture_output=True, text=True, encoding="utf-8", errors="replace",
+                       timeout=120, env={**__import__("os").environ, "ZOTERO_LOCAL": "true", "PYTHONIOENCODING": "utf-8"})
+    if r.returncode != 0:
+        raise RuntimeError((r.stdout + r.stderr).strip()[-300:])
+    return r.stdout
+
+
+def file_away(cfg: Config, item: dict, cmap: dict) -> None:
+    """After the note is written: take the item out of `read_collection` and tag it `tag_read`."""
+    if not cfg.move_out_after_notes:
+        return
+    try:
+        key = read_collection_key(cfg, cmap)
+        if key and key in item["data"].get("collections", []):
+            zcli("collections", "manage", "--item-keys", item["key"], "--remove-from", key)
+        zcli("batch", "--item-keys", item["key"], "--add-tags", cfg.tag_read, "--remove-tags", cfg.tag_to_read)
+        print(f"[zotero] moved out of '{cfg.read_collection}', tagged '{cfg.tag_read}'")
+    except Exception as e:  # noqa: BLE001 - the note is written either way
+        print(f"[zotero] could not file the item away (needs zotero-cli with local writes): {e}")
+
+
+def dual_attachment_key(cfg: Config, item_key: str, prefix: str) -> str | None:
+    try:
+        for c in get_all(cfg, f"/items/{item_key}/children"):
+            d = c["data"]
+            if d.get("itemType") == "attachment" and (d.get("filename") or d.get("title") or "").startswith(prefix):
+                return c["key"]
+    except Exception:  # noqa: BLE001
+        pass
+    return None
+
+
 def arxiv_id(d: dict) -> str | None:
     text = " ".join([d.get("url", ""), d.get("extra", ""), d.get("archiveID", ""), d.get("DOI", "")])
     m = ARXIV_ID.search(text)
@@ -75,8 +127,15 @@ def arxiv_id(d: dict) -> str | None:
 def paper_material(cfg: Config, item: dict) -> tuple[str | None, list[str]]:
     """Return (local PDF path or None, list of annotation/note lines)."""
     pdf, notes = None, []
+    if item["data"].get("itemType") == "attachment":  # Zotero could not recognise it: the PDF is the item
+        href = item.get("links", {}).get("enclosure", {}).get("href", "")
+        if href.startswith("file://"):
+            p = urllib.request.url2pathname(href[len("file://"):])
+            return (p.lstrip("\\") if re.match(r"^\\[A-Za-z]:", p) else p), notes
     for child in get_all(cfg, f"/items/{item['key']}/children"):
         d = child["data"]
+        if (d.get("filename") or d.get("title") or "").startswith("Bilingual - "):
+            continue  # our own translated attachment is not the original
         if d.get("itemType") == "attachment" and d.get("contentType") == "application/pdf":
             href = child.get("links", {}).get("enclosure", {}).get("href", "")
             if href.startswith("file://"):
@@ -120,7 +179,7 @@ def fetch_arxiv_pdf(cfg: Config, d: dict) -> str | None:
     return str(out)
 
 
-def add_arxiv(cfg: Config, aid: str, collection: str) -> None:
+def add_arxiv(cfg: Config, aid: str, collection: str) -> str | None:
     """Add an arXiv paper with `zotero-cli` (ships with the zotero-mcp package; needs local write access)."""
     tags = json.dumps([cfg.tag_to_read, cfg.tag_auto], ensure_ascii=False)
     r = subprocess.run(["zotero-cli", "add", "url", f"https://arxiv.org/abs/{aid}", "-c", collection,
@@ -129,3 +188,5 @@ def add_arxiv(cfg: Config, aid: str, collection: str) -> None:
                        env={**__import__("os").environ, "ZOTERO_LOCAL": "true"})
     if r.returncode != 0:
         raise RuntimeError((r.stderr or r.stdout).strip()[:300])
+    m = re.search(r"Item key: `([^`]+)`", r.stdout)
+    return m.group(1) if m else None

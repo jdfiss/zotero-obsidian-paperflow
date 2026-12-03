@@ -159,6 +159,37 @@ def pick(cfg: Config, topic: Topic, hf: list[dict], seen: set, already: list, ra
     return sorted(cands, key=key, reverse=True)[: cfg.max_per_topic]
 
 
+def one_liners(cfg: Config, picks: list) -> dict:
+    """One claude call writes a one-sentence pitch for every pick: {arXiv id: sentence}. {} on failure."""
+    if not (cfg.one_liners and picks):
+        return {}
+    from . import notes as N
+    N.USAGE_LOG = cfg.logs_dir / "claude_usage.jsonl"
+    papers = [{"id": p["id"], "title": p["title"], "abstract": p.get("summary", "")[:1500]} for p, _ in picks]
+    prompt = (f"For each new paper below write ONE sentence in {cfg.note_language} (max ~25 words) for "
+              f"{cfg.reader_profile}: what it does and why it stands out, so they can decide whether to read it. "
+              "Output only a JSON object {id: sentence}, no code fences, nothing else.\n\n"
+              + json.dumps(papers, ensure_ascii=False))
+    try:
+        txt = N.claude(prompt, "", 600, task="one-liners", paper=f"{len(papers)} papers")
+        out = {k: " ".join(str(v).split()) for k, v in json.loads(txt[txt.find("{"): txt.rfind("}") + 1]).items()}
+        print(f"[discover] one-liners for {len(out)} paper(s)")
+        return out
+    except Exception as e:  # noqa: BLE001
+        print(f"[discover] one-liners failed (papers are still added): {type(e).__name__} {str(e)[:150]}")
+        return {}
+
+
+def set_extra(key: str | None, line: str) -> None:
+    """Put the one-liner into the item's Extra field so it shows in Zotero's item pane."""
+    if not key:
+        return
+    try:
+        zotero.zcli("batch", "--item-keys", key, "--set", json.dumps({"one-liner": line}, ensure_ascii=False))
+    except Exception:  # noqa: BLE001 - nice to have
+        pass
+
+
 def run(cfg: Config, dry_run: bool = False, days: int | None = None) -> dict:
     if days:
         cfg.days = days
@@ -178,10 +209,15 @@ def run(cfg: Config, dry_run: bool = False, days: int | None = None) -> dict:
     report = {"at": datetime.datetime.now().isoformat(timespec="seconds"), "papers": []}
     if dry_run:
         return report
+    lines = one_liners(cfg, picks)
     for p, c in picks:
         row = {"id": p["id"], "title": p["title"], "collection": c, "src": p["src"], "score": p["score"]}
+        if lines.get(p["id"]):
+            row["one_liner"] = lines[p["id"]]
         try:
-            zotero.add_arxiv(cfg, p["id"], c)
+            key = zotero.add_arxiv(cfg, p["id"], c)
+            if row.get("one_liner"):
+                set_extra(key, row["one_liner"])
         except Exception as e:  # noqa: BLE001
             print(f"  could not add {p['id']}: {e}")
             row["error"] = str(e)[:100]
