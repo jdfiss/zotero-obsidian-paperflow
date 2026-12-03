@@ -100,8 +100,8 @@ def ensure_patched(bing: pathlib.Path | None = None) -> bool:
     if not bing:
         return False
     src = bing.read_text(encoding="utf-8")
-    if MARK in src:
-        return True
+    if MARK in src or "_split_chunks" in src or "text[:1000]" not in src:
+        return True  # ours, another chunking patch, or fixed upstream
     if OLD not in src:
         print("[translate] pdf2zh's bing.py looks different (upgraded?); not patched, long paragraphs may be cut")
         return False

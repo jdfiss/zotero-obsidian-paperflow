@@ -63,7 +63,7 @@ def doctor(cfg: config.Config) -> int:
                           "uv tool install --python 3.12 pdf2zh-next, or set translate.enabled = false")
         if ok and cfg.translate_engine == "bing" and cfg.patch_bing:
             from .pdf2zh_patch import ensure_patched, find_bing
-            _check(bool(find_bing()) and ensure_patched(), "pdf2zh Bing long-paragraph fix applied",
+            bad += not _check(bool(find_bing()) and ensure_patched(), "pdf2zh Bing long-paragraph fix applied",
                    "run `paperflow patch-pdf2zh`; if it cannot find bing.py, long paragraphs may be cut off")
     if cfg.telegram_enabled and cfg.send_note_pdfs:
         from .notepdf import find_chrome
