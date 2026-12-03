@@ -25,9 +25,13 @@ read_collection = "To read"
 # with local writes; see README).
 move_out_after_notes = true
 keep_tags = ["reading", "read", "important"]   # auto items with these count as "my library" for ranking
+# Filing after the note: a paper in no other collection goes to the topic whose keywords match best;
+# with no match, into this collection ("" = leave it). Extra tags to remove when done (tag_to_read always is).
+fallback_collection = ""
+remove_tags_after_notes = []
 
 [notes]
-engine = "deeppapernote"     # "deeppapernote" (deep note, slower) or "quick" (one claude -p call)
+engine = "auto"              # "auto": DeepPaperNote if set up, else "quick"; or force "deeppapernote" / "quick"
 language = "en"              # language of the sections paperflow writes: "en" or "zh-TW"
 reader_profile = "a graduate student in machine learning"
 research_interests = "LLM agents, reinforcement learning for LLMs (PPO/DPO/GRPO), reasoning"
@@ -104,3 +108,7 @@ send_note_pdfs = true
 [inbox]
 # `paperflow inbox` watches <folder>/read-now and <folder>/just-save for dropped PDFs.
 folder = "~/Desktop/paperflow-inbox"
+
+[ui]
+# Language of the inbox window, popups and Telegram messages: "en" or "zh-TW". Empty = notes.language.
+language = ""

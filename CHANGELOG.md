@@ -13,6 +13,8 @@ Simpler to start: three commands, and only Zotero + Claude Code are required.
 - **Daily list in Obsidian**: `discover` writes `notes_dir/_daily-papers/YYYY-MM-DD.md` (`每日新論文/` for zh-TW) with the one-sentence pitches.
 - Topics: `enabled = false` to pause one; `path = "Parent/Child"` for nested collections (created if missing).
 - Zotero is found and started from its usual install location without `paths.zotero_exe`.
+- **Traditional Chinese interface** (`[ui] language`, default = `notes.language`): inbox window, popups, Telegram messages, inbox subfolders (`要讀/`, `只存/`) and the bilingual attachment name (`中英對照 - `). Strings live in `paperflow/i18n.py`; add a language by copying the `en` block.
+- `zotero.fallback_collection` (where a paper with no matching topic is filed) and `zotero.remove_tags_after_notes`. Paused topics still count when filing.
 - Optional: `telegram.credentials_file` (a JSON file outside the repo) and `[progress] module_dir` (report progress to an external task monitor).
 
 ## 0.2.0 (2026-12-03)

@@ -14,15 +14,16 @@ import uuid
 from .config import Config
 
 
-def message(disc: dict | None, sync: dict | None) -> str:
+def message(disc: dict | None, sync: dict | None, cfg: Config | None = None) -> str:
+    from .i18n import t
     e = html.escape
     lines = ["<b>paperflow</b> " + datetime.datetime.now().strftime("%Y-%m-%d %H:%M")]
     if disc is not None:
         ok = [p for p in disc.get("papers", []) if "error" not in p]
         if not ok:
-            lines.append("\nNo new papers today")
+            lines.append("\n" + t(cfg, "tg_none"))
         else:
-            lines.append(f"\n<b>{len(ok)} new paper(s)</b> added to Zotero")
+            lines.append("\n" + t(cfg, "tg_new", n=len(ok)))
             for p in ok:
                 lines.append(f"• [{e(p['collection'])}] <a href=\"https://arxiv.org/abs/{e(p['id'])}\">"
                              f"{e(p['title'][:100])}</a>")
@@ -30,11 +31,11 @@ def message(disc: dict | None, sync: dict | None) -> str:
                     lines.append(f"   ↳ {e(p['one_liner'])}")
     if sync:
         for d in sync.get("done", []):
-            extra = (" + translated PDF" if d.get("translated_pdf") else "") + \
-                (" + teaching note" if d.get("teach") else "")
-            lines.append(f"\nNote written ({e(d['how'])}){extra}: {e(d['title'][:100])}")
+            extra = (t(cfg, "tg_plus_pdf") if d.get("translated_pdf") else "") + \
+                (t(cfg, "tg_plus_teach") if d.get("teach") else "")
+            lines.append("\n" + t(cfg, "tg_note", how=e(d["how"]), extra=extra, title=e(d["title"][:100])))
         if sync.get("error"):
-            lines.append(f"\nStopped: {e(sync['error'])}")
+            lines.append("\n" + t(cfg, "tg_stopped", e=e(sync["error"])))
     return "\n".join(lines)
 
 

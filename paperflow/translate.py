@@ -88,7 +88,8 @@ def attach_dual(cfg: Config, item_key: str, dual_pdf: pathlib.Path, title: str) 
     from .notes import safe_name
     if not shutil.which("zotero-cli"):
         return False
-    name = safe_name(f"{DUAL_PREFIX}{title}")[:120] + ".pdf"
+    from .i18n import t
+    name = safe_name(f"{t(cfg, 'dual_prefix')}{title}")[:120] + ".pdf"
     r = subprocess.run(["zotero-cli", "attach", item_key, "--file", str(dual_pdf), "--filename", name],
                        capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=300,
                        env={**os.environ, "ZOTERO_LOCAL": "true", "PYTHONIOENCODING": "utf-8"})

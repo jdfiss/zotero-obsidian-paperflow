@@ -28,6 +28,7 @@ def test_guess_topic_prefers_title_hits():
          "abstractNote": "retrieval retrieval evidence"}
     assert zotero.guess_topic(cfg, d).collection == "RAG"
     assert zotero.guess_topic(cfg, {"title": "Cooking", "abstractNote": ""}) is None
+    assert zotero.guess_topic(cfg, {"title": "A blueprint", "abstractNote": ""}).collection == "Off"
 
 
 def test_daily_digest(tmp_path):

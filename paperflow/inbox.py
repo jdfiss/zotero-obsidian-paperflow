@@ -4,8 +4,8 @@ Two ways in, both end in Zotero:
   Read now  -> Zotero collection `read_collection` ("To read") -> notes + translation start immediately
   Just save -> the collection you pick + `tag_to_read`, nothing runs
 1. Drag PDFs onto the window (or "Choose files..."), pick Read now / Just save.
-2. Or drop PDFs into the inbox folder's `read-now/` or `just-save/` subfolder; they are imported within 5 s
-   and moved to `_imported/`.
+2. Or drop PDFs into the inbox folder's `read-now/` or `just-save/` subfolder (zh-TW: `要讀/`, `只存/`); they are
+   imported within 5 s and moved to `_imported/`.
 3. Every 10 s it checks Zotero's "To read" collection, so saving a paper there with the Zotero Connector
    (browser button -> pick "To read") or dragging an item there inside Zotero also starts the flow.
 4. On open it runs `paperflow run` once (daily discovery + notes + Telegram summary).
@@ -35,12 +35,11 @@ from tkinter import filedialog, ttk
 from . import notes as N
 from . import zotero
 from .config import Config
-from .translate import DUAL_PREFIX
+from .i18n import dual_prefixes, t
 
-MODES = {"Read now": "read-now", "Just save": "just-save"}
+MODES = ("read", "save")
 CHECK_MS = 10_000
 PAUSE_AFTER_ERROR = 1800
-NO_COLLECTION = "(My Library)"
 OPENER = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
 
@@ -55,6 +54,7 @@ def open_path(target: str) -> None:
 class Connector:
     def __init__(self, cfg: Config):
         self.base = cfg.zotero_api.split("/api/")[0] + "/connector"
+        self.library = t(cfg, "library")
 
     def post(self, path, data, headers=None, timeout=30):
         req = urllib.request.Request(self.base + path, data=data, method="POST", headers=headers or {})
@@ -67,10 +67,10 @@ class Connector:
         try:
             _, info = self.post("/getSelectedCollection", b"{}", {"Content-Type": "application/json"})
             lib = next(t for t in info["targets"] if t["level"] == 0)
-            return [(NO_COLLECTION, lib["id"])] + [("  " * (t["level"] - 1) + t["name"], t["id"])
+            return [(self.library, lib["id"])] + [("  " * (t["level"] - 1) + t["name"], t["id"])
                                                    for t in info["targets"] if t["level"] > 0]
         except (OSError, KeyError, StopIteration, TypeError):
-            return [(NO_COLLECTION, "L1")]
+            return [(self.library, "L1")]
 
     def import_pdf(self, pdf: pathlib.Path, target: str, tags: list[str]) -> str | None:
         """PDF -> Zotero (metadata recognised by Zotero) -> tags + collection. Returns the recognised title."""
@@ -103,36 +103,37 @@ class App:
         self.pause_until = 0.0
         self.log_file = cfg.logs_dir / "inbox.log"
         self.inbox = cfg.inbox_folder or (pathlib.Path.home() / "Desktop" / "paperflow-inbox")
-        self.done_dir = self.inbox / "_imported"
+        self.done_dir = self.inbox / t(cfg, "folder_done")
+        self.sub = {m: self.inbox / t(cfg, "folder_" + m) for m in MODES}
 
-        root.title("paperflow inbox")
+        root.title(t(cfg, "window"))
         root.geometry("480x540")
         root.minsize(420, 470)
         frm = ttk.Frame(root, padding=12)
         frm.pack(fill="both", expand=True)
-        ttk.Label(frm, text="What to do").grid(row=0, column=0, sticky="w")
-        self.mode = tk.StringVar(value="Read now")
+        ttk.Label(frm, text=t(cfg, "what")).grid(row=0, column=0, sticky="w")
+        self.mode = tk.StringVar(value="read")
         box = ttk.Frame(frm)
         box.grid(row=0, column=1, sticky="w")
         for m in MODES:
-            ttk.Radiobutton(box, text=m, value=m, variable=self.mode).pack(side="left", padx=4)
-        ttk.Label(frm, text=f"Read now = notes + translation now;  Just save = into Zotero, tagged '{cfg.tag_to_read}'",
+            ttk.Radiobutton(box, text=t(cfg, m), value=m, variable=self.mode).pack(side="left", padx=4)
+        ttk.Label(frm, text=t(cfg, "mode_hint", tag=cfg.tag_to_read), wraplength=330,
                   foreground="#888").grid(row=1, column=1, sticky="w")
-        ttk.Label(frm, text="Collection (Just save)").grid(row=2, column=0, sticky="w", pady=(8, 0))
+        ttk.Label(frm, text=t(cfg, "col_label")).grid(row=2, column=0, sticky="w", pady=(8, 0))
         self.cols = self.zc.collections()
         self.col = ttk.Combobox(frm, state="readonly", values=[c[0] for c in self.cols])
         self.col.current(0)
         self.col.grid(row=2, column=1, sticky="we", pady=(8, 0))
-        self.drop = tk.Label(frm, text="Drop PDFs here\n(many at once is fine)", relief="groove", bd=2,
+        self.drop = tk.Label(frm, text=t(cfg, "drop"), relief="groove", bd=2,
                              bg="#f4f6fb", fg="#445", font=("Segoe UI", 13), height=6)
         self.drop.grid(row=3, column=0, columnspan=2, sticky="nsew", pady=12)
         btns = ttk.Frame(frm)
         btns.grid(row=4, column=0, columnspan=2, sticky="we")
-        ttk.Button(btns, text="Choose files...", command=self.pick).pack(side="left")
-        ttk.Button(btns, text="Open inbox folder", command=lambda: open_path(str(self.inbox))).pack(side="left", padx=6)
-        ttk.Button(btns, text="Check now", command=self.check_now).pack(side="left")
+        ttk.Button(btns, text=t(cfg, "choose"), command=self.pick).pack(side="left")
+        ttk.Button(btns, text=t(cfg, "open_folder"), command=lambda: open_path(str(self.inbox))).pack(side="left", padx=6)
+        ttk.Button(btns, text=t(cfg, "check"), command=self.check_now).pack(side="left")
         if cfg.source:
-            ttk.Button(btns, text="Settings", command=lambda: open_path(str(cfg.source))).pack(side="right")
+            ttk.Button(btns, text=t(cfg, "settings"), command=lambda: open_path(str(cfg.source))).pack(side="right")
         self.logbox = tk.Listbox(frm, height=9, activestyle="none")
         self.logbox.grid(row=5, column=0, columnspan=2, sticky="nsew", pady=(10, 0))
         self.state_line = ttk.Label(frm, text="", foreground="#666")
@@ -145,11 +146,11 @@ class App:
             self.drop.drop_target_register(DND_FILES)
             self.drop.dnd_bind("<<Drop>>", lambda e: self.add_files(root.tk.splitlist(e.data)))
         except Exception:  # noqa: BLE001 - the buttons still work
-            self.drop.config(text="Drag and drop needs tkinterdnd2\n(pip install \"paperflow[inbox]\")\nUse 'Choose files...'")
-        for sub in MODES.values():
-            (self.inbox / sub).mkdir(parents=True, exist_ok=True)
+            self.drop.config(text=t(cfg, "no_dnd"))
+        for sub in self.sub.values():
+            sub.mkdir(parents=True, exist_ok=True)
         self.done_dir.mkdir(parents=True, exist_ok=True)
-        self.log(f"Inbox folder: {self.inbox}")
+        self.log(t(cfg, "inbox_folder", path=self.inbox))
         root.after(200, self.pump)
         root.after(5000, self.scan_folder)
         root.protocol("WM_DELETE_WINDOW", self.close)
@@ -168,9 +169,9 @@ class App:
         except queue.Empty:
             pass
         running = self.sync_proc and self.sync_proc.poll() is None
-        self.state_line.config(text=("● running (log: " + str(self.log_file) + ")" if running else
-                                     f"○ watching the inbox folder and Zotero '{self.cfg.read_collection}'")
-                               + "   close = stop")
+        self.state_line.config(text=(t(self.cfg, "running", log=self.log_file) if running else
+                                     t(self.cfg, "watching", col=self.cfg.read_collection))
+                               + t(self.cfg, "close_stop"))
         self.root.after(500, self.pump)
 
     def paperflow(self, args: list[str]) -> subprocess.Popen:
@@ -191,28 +192,27 @@ class App:
 
     # ---------- import ----------
     def pick(self):
-        files = filedialog.askopenfilenames(title="Choose PDFs", filetypes=[("PDF", "*.pdf")])
+        files = filedialog.askopenfilenames(title=t(self.cfg, "choose_title"), filetypes=[("PDF", "*.pdf")])
         if files:
             self.add_files(files)
 
     def add_files(self, files, mode=None, move_after=False):
         pdfs = [pathlib.Path(f) for f in files if str(f).lower().endswith(".pdf")]
         if len(pdfs) < len(files):
-            self.log(f"skipped {len(files) - len(pdfs)} non-PDF file(s)")
+            self.log(t(self.cfg, "skipped", n=len(files) - len(pdfs)))
         if pdfs:
             target = self.cols[self.col.current()][1]
             threading.Thread(target=self._import_many, daemon=True,
                              args=(pdfs, mode or self.mode.get(), target, move_after)).start()
 
     def _target(self, mode, target):
-        if mode == "Read now":
+        if mode == "read":
             read = next((cid for name, cid in self.cols if name.strip() == self.cfg.read_collection), None)
             if not read:
                 self.cols = self.zc.collections()
                 read = next((cid for name, cid in self.cols if name.strip() == self.cfg.read_collection), None)
             if not read:
-                self.log(f"⚠ create a Zotero collection named '{self.cfg.read_collection}' (Read now goes there); "
-                         f"tagging '{self.cfg.tag_read}' instead")
+                self.log(t(self.cfg, "no_read_col", col=self.cfg.read_collection, tag=self.cfg.tag_read))
                 return target, [self.cfg.tag_read]
             return read, []
         return target, [self.cfg.tag_to_read]
@@ -221,10 +221,10 @@ class App:
         with self.busy:  # one at a time so Zotero's recognition does not mix them up
             col, tags = self._target(mode, target)
             for pdf in pdfs:
-                self.log(f"importing {pdf.name} ({mode})")
+                self.log(t(self.cfg, "importing", name=pdf.name, mode=t(self.cfg, mode)))
                 try:
                     title = self.zc.import_pdf(pdf, col, tags)
-                    self.log(f"✔ {title or pdf.name}" + ("" if title else " (Zotero could not recognise it; file name used)"))
+                    self.log(t(self.cfg, "imported", title=title or pdf.name) + ("" if title else t(self.cfg, "unrecognised")))
                     if move_after:
                         dest = self.done_dir / pdf.name
                         if dest.exists():
@@ -232,13 +232,13 @@ class App:
                         shutil.move(str(pdf), dest)
                 except Exception as e:  # noqa: BLE001
                     self.log(f"✘ {pdf.name}: {e}")
-        if pdfs and mode == "Read now":
+        if pdfs and mode == "read":
             self.root.after(3000, lambda: self.check_zotero(force=True))
 
     def scan_folder(self):
         if not self.busy.locked():
-            for mode, sub in MODES.items():
-                found = [p for p in (self.inbox / sub).glob("*.pdf") if time.time() - p.stat().st_mtime > 3]
+            for mode, sub in self.sub.items():
+                found = [p for p in sub.glob("*.pdf") if time.time() - p.stat().st_mtime > 3]
                 if found:
                     self.add_files([str(p) for p in found], mode=mode, move_after=True)
                     break
@@ -252,19 +252,19 @@ class App:
                 if todo and not force and time.time() < self.pause_until:
                     pass  # stopped last time (logged out / quota): wait before retrying
                 elif todo:
-                    self.log(f"{len(todo)} paper(s) to read: first pages translated in ~3 min, deep note ~10 min")
+                    self.log(t(self.cfg, "to_read", n=len(todo)))
                     self.start_sync(["sync"])
                 elif force:
-                    self.log("nothing to read right now")
+                    self.log(t(self.cfg, "nothing"))
         except Exception as e:  # noqa: BLE001
-            self.log(f"Zotero check failed: {e}")
+            self.log(t(self.cfg, "zotero_failed", e=e))
         if not force:
             self.root.after(CHECK_MS, self.check_zotero)
 
     def check_now(self):
         self.pause_until = 0
         if self.sync_proc and self.sync_proc.poll() is None:
-            self.log("still running")
+            self.log(t(self.cfg, "still_running"))
             return
         self.check_zotero(force=True)
 
@@ -288,14 +288,14 @@ class App:
         key = r.get("key")
         self.auto_key = self.auto_key or key  # several papers: auto-open only the first
         if r.get("preview") and pathlib.Path(r["preview"]).exists():
-            self.log(f"first pages translated, start reading: {r.get('title', '')[:40]}")
+            self.log(t(self.cfg, "first_pages", title=r.get("title", "")[:40]))
             if key == self.auto_key:
                 open_path(r["preview"])
             self.popup({"title": r.get("title", ""), "preview": r["preview"], "key": key})
         elif r.get("full"):
-            dk = zotero.dual_attachment_key(self.cfg, key, DUAL_PREFIX)
+            dk = zotero.dual_attachment_key(self.cfg, key, dual_prefixes())
             if dk:
-                self.log(f"bilingual PDF attached in Zotero: {r.get('title', '')[:40]}")
+                self.log(t(self.cfg, "dual_attached", title=r.get("title", "")[:40]))
                 self.full_opened.add(key)
                 if key == self.auto_key:
                     open_path(f"zotero://open-pdf/library/items/{dk}")
@@ -306,24 +306,24 @@ class App:
         if rc is None:
             self.root.after(5000, self.watch_sync)
             return
-        self.log("finished" + ("" if rc == 0 else f" with errors (code {rc}); see {self.log_file}"))
+        self.log(t(self.cfg, "finished") if rc == 0 else t(self.cfg, "finished_err", rc=rc, log=self.log_file))
         try:
             rep = json.loads((self.cfg.state_dir / "last_sync.json").read_text(encoding="utf-8"))
         except (OSError, ValueError):
             rep = None
         if rep and rep.get("at", "") >= self.sync_started:
             for n, d in enumerate(rep.get("done", [])):
-                d["dual_key"] = zotero.dual_attachment_key(self.cfg, d.get("key", ""), DUAL_PREFIX) if d.get("key") else None
+                d["dual_key"] = zotero.dual_attachment_key(self.cfg, d.get("key", ""), dual_prefixes()) if d.get("key") else None
                 self.popup(d)
                 if d["dual_key"] and n == 0 and d.get("key") not in self.full_opened:
                     open_path(f"zotero://open-pdf/library/items/{d['dual_key']}")
             if rep.get("error"):
                 self.pause_until = time.time() + PAUSE_AFTER_ERROR
-                self.log(f"stopped; retrying automatically in {PAUSE_AFTER_ERROR // 60} min ('Check now' retries now)")
-                self.popup({"title": "Stopped", "error": rep["error"]})
+                self.log(t(self.cfg, "stopped_retry", min=PAUSE_AFTER_ERROR // 60))
+                self.popup({"title": t(self.cfg, "stopped"), "error": rep["error"]})
         elif rc not in (0, None):
             self.pause_until = time.time() + PAUSE_AFTER_ERROR
-            self.popup({"title": "Error", "error": f"exit code {rc}; see {self.log_file}"})
+            self.popup({"title": t(self.cfg, "error"), "error": t(self.cfg, "exit_code", rc=rc, log=self.log_file)})
         self.leftover_teach()
 
     # ---------- teaching note on request ----------
@@ -340,9 +340,9 @@ class App:
         req.parent.mkdir(parents=True, exist_ok=True)
         req.touch()
         if btn:
-            btn.config(state="disabled", text="Writing teaching note...")
+            btn.config(state="disabled", text=t(self.cfg, "teach_writing_btn"))
         if self.sync_proc and self.sync_proc.poll() is None and key not in self.synced():
-            self.log("teaching note: written alongside the deep note")
+            self.log(t(self.cfg, "teach_alongside"))
         else:
             self.run_teach(key)
 
@@ -350,7 +350,7 @@ class App:
         if key in self.teach_procs and self.teach_procs[key].poll() is None:
             return
         self.teach_procs[key] = self.paperflow(["teach", key])
-        self.log("writing the teaching note (~10 min)")
+        self.log(t(self.cfg, "teach_writing"))
         self.root.after(5000, self.watch_teach)
 
     def watch_teach(self):
@@ -366,8 +366,8 @@ class App:
                 self.popup({"title": r.get("title", key), "teach_path": r["teach_path"], "teach": True,
                             "teach_only": True, "key": key})
             else:
-                self.popup({"title": "Teaching note failed",
-                            "error": (r.get("error") if r.get("key") == key else None) or f"see {self.log_file}"})
+                self.popup({"title": t(self.cfg, "teach_failed"),
+                            "error": (r.get("error") if r.get("key") == key else None) or t(self.cfg, "see_log", log=self.log_file)})
         if self.teach_procs:
             self.root.after(5000, self.watch_teach)
 
@@ -379,20 +379,19 @@ class App:
         w.resizable(False, False)
         f = ttk.Frame(w, padding=12)
         f.pack(fill="both")
-        head = ("⚠ " + d["title"]) if d.get("error") else ("📖 Start reading" if d.get("preview") else "✅ Done")
+        head = ("⚠ " + d["title"]) if d.get("error") else t(self.cfg, "start_reading" if d.get("preview") else "done")
         ttk.Label(f, text=head, font=("Segoe UI", 12, "bold")).pack(anchor="w")
         if d.get("error"):
             ttk.Label(f, text=d["error"], wraplength=380, foreground="#a00").pack(anchor="w", pady=(4, 8))
         else:
             ttk.Label(f, text=d.get("title", ""), wraplength=380).pack(anchor="w", pady=(4, 2))
             if d.get("preview"):
-                info = ("First pages translated. The full bilingual PDF opens in Zotero when ready; "
-                        "the deep note follows. Want a teaching note too? Press it now and it is written alongside.")
+                info = t(self.cfg, "preview_info")
             elif d.get("teach_only"):
-                info = "Teaching note written" + (" (PDF sent to Telegram)" if self.cfg.telegram_enabled else "")
+                info = t(self.cfg, "teach_done") + (t(self.cfg, "teach_sent") if self.cfg.telegram_enabled else "")
             else:
-                info = ", ".join(["note"] + (["translated PDF"] if d.get("translated_pdf") else [])
-                                 + (["teaching note"] if d.get("teach") else []))
+                info = t(self.cfg, "sep").join([t(self.cfg, "note")] + ([t(self.cfg, "translated_pdf")] if d.get("translated_pdf") else [])
+                                 + ([t(self.cfg, "teaching_note")] if d.get("teach") else []))
             ttk.Label(f, text=info, wraplength=380, foreground="#666").pack(anchor="w", pady=(0, 8))
         row = ttk.Frame(f)
         row.pack(fill="x")
@@ -400,21 +399,21 @@ class App:
         def obsidian(p):
             open_path("obsidian://open?path=" + urllib.request.quote(p))
         if d.get("preview"):
-            ttk.Button(row, text="Open first pages", command=lambda: open_path(d["preview"])).pack(side="left")
+            ttk.Button(row, text=t(self.cfg, "open_first"), command=lambda: open_path(d["preview"])).pack(side="left")
         if d.get("note"):
-            ttk.Button(row, text="Open note", command=lambda: obsidian(d["note"])).pack(side="left")
+            ttk.Button(row, text=t(self.cfg, "open_note"), command=lambda: obsidian(d["note"])).pack(side="left")
         if d.get("teach_path"):
-            ttk.Button(row, text="Open teaching note", command=lambda: obsidian(d["teach_path"])).pack(side="left", padx=4)
+            ttk.Button(row, text=t(self.cfg, "open_teach"), command=lambda: obsidian(d["teach_path"])).pack(side="left", padx=4)
         if d.get("key") and not d.get("error") and not d.get("teach") and self.cfg.teaching != "off":
-            tb = ttk.Button(row, text="Also write a teaching note" if d.get("preview") else "Write teaching note")
+            tb = ttk.Button(row, text=t(self.cfg, "also_teach" if d.get("preview") else "write_teach"))
             tb.config(command=lambda: self.request_teach(d["key"], tb))
             tb.pack(side="left", padx=4)
         if d.get("dual_key"):
-            ttk.Button(row, text="Open bilingual",
+            ttk.Button(row, text=t(self.cfg, "open_dual"),
                        command=lambda: open_path(f"zotero://open-pdf/library/items/{d['dual_key']}")).pack(side="left", padx=4)
         if d.get("key"):
-            ttk.Button(row, text="Zotero", command=lambda: open_path(f"zotero://select/library/items/{d['key']}")).pack(side="left")
-        ttk.Button(row, text="Close", command=w.destroy).pack(side="right")
+            ttk.Button(row, text=t(self.cfg, "zotero"), command=lambda: open_path(f"zotero://select/library/items/{d['key']}")).pack(side="left")
+        ttk.Button(row, text=t(self.cfg, "close"), command=w.destroy).pack(side="right")
         w.update_idletasks()
         n = len([c for c in self.root.winfo_children() if isinstance(c, tk.Toplevel)])
         x = w.winfo_screenwidth() - w.winfo_width() - 20
@@ -424,7 +423,7 @@ class App:
 
     def close(self):
         if self.sync_proc and self.sync_proc.poll() is None:
-            self.log("a run is still going; it finishes in the background")
+            self.log(t(self.cfg, "still_bg"))
         self.root.destroy()
 
 

@@ -79,6 +79,9 @@ class Config:
     telegram_credentials_file: pathlib.Path | None = None
     progress_module_dir: pathlib.Path | None = None
     daily_digest: bool = True
+    ui_language: str = ""
+    fallback_collection: str = ""
+    remove_tags_after_notes: list[str] = field(default_factory=list)
     source: pathlib.Path | None = None
 
     @property
@@ -161,6 +164,9 @@ def from_dict(raw: dict, src: pathlib.Path | None = None) -> Config:
         telegram_credentials_file=_path(tg.get("credentials_file")),
         progress_module_dir=_path(raw.get("progress", {}).get("module_dir")),
         daily_digest=bool(disc.get("daily_digest", True)),
+        ui_language=str(raw.get("ui", {}).get("language", "")),
+        fallback_collection=str(z.get("fallback_collection", "")),
+        remove_tags_after_notes=list(z.get("remove_tags_after_notes", [])),
         source=src,
     )
 

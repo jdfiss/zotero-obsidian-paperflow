@@ -154,6 +154,8 @@ commented). The ones people change most:
 | `zotero.move_out_after_notes` | `true` | move the item out and tag it `read` when done |
 | `notes.engine` | `"auto"` | DeepPaperNote when installed, else `"quick"`; or force either |
 | `notes.language` | `"en"` | `"en"` or `"zh-TW"` for the sections paperflow writes |
+| `ui.language` | = `notes.language` | window, popups and Telegram: `"en"` or `"zh-TW"` (add more in `i18n.py`) |
+| `zotero.fallback_collection` | `""` | where a paper that matches no topic is filed |
 | `notes.teaching` | `"ask"` | `"ask"` (button), `"always"`, `"off"` |
 | `notes.related_topics` | `true` | the Related topics section |
 | `translate.preview_pages` | `3` | first pages translated first; `0` = off |

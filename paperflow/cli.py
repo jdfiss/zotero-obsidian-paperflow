@@ -117,7 +117,7 @@ def run_all(cfg: config.Config) -> int:
     if disc is None and not (rep or {}).get("done") and err and notify.repeated_error(cfg, err):
         print("[run] same error already reported recently; not re-sending to Telegram")
     elif disc is not None or (rep and (rep.get("done") or rep.get("error"))):
-        notify.send(cfg, notify.message(disc, rep))
+        notify.send(cfg, notify.message(disc, rep, cfg))
     return rc
 
 

@@ -113,12 +113,13 @@ def zcli(*args: str) -> str:
 
 
 def guess_topic(cfg: Config, d: dict):
-    """The enabled topic whose keywords best match the title + abstract (None if nothing matches)."""
+    """The topic whose keywords best match the title + abstract (None if nothing matches). Paused topics
+    (`enabled = false`) still count: pausing only stops daily discovery."""
     text = (d.get("title", "") + " " + d.get("abstractNote", "")).lower()
     best, score = None, 0
     for t in cfg.topics:
         s = sum(text.count(k.lower()) * (3 if k.lower() in d.get("title", "").lower() else 1) for k in t.keywords)
-        if t.enabled and s > score:
+        if s > score:
             best, score = t, s
     return best
 
@@ -134,7 +135,7 @@ def file_away(cfg: Config, item: dict, cmap: dict) -> None:
         args = ["collections", "manage", "--item-keys", item["key"]]
         if not [c for c in cols if c != key]:
             t = guess_topic(cfg, item["data"])
-            name = t.target.split("/")[-1] if t else None
+            name = t.target.split("/")[-1] if t else (cfg.fallback_collection or None)
             tkey = next((k for k, n in cmap.items() if n == name), None) if name else None
             if tkey:
                 args += ["--add-to", tkey]
@@ -143,13 +144,15 @@ def file_away(cfg: Config, item: dict, cmap: dict) -> None:
             args += ["--remove-from", key]
         if len(args) > 4:
             zcli(*args)
-        zcli("batch", "--item-keys", item["key"], "--add-tags", cfg.tag_read, "--remove-tags", cfg.tag_to_read)
+        zcli("batch", "--item-keys", item["key"], "--add-tags", cfg.tag_read,
+             "--remove-tags", ",".join(dict.fromkeys([cfg.tag_to_read, *cfg.remove_tags_after_notes])))
         print(f"[zotero] moved out of '{cfg.read_collection}', tagged '{cfg.tag_read}'")
     except Exception as e:  # noqa: BLE001 - the note is written either way
         print(f"[zotero] could not file the item away (needs zotero-cli with local writes): {e}")
 
 
-def dual_attachment_key(cfg: Config, item_key: str, prefix: str) -> str | None:
+def dual_attachment_key(cfg: Config, item_key: str, prefix) -> str | None:
+    """prefix: a string or a tuple of strings (str.startswith takes both)."""
     try:
         for c in get_all(cfg, f"/items/{item_key}/children"):
             d = c["data"]
